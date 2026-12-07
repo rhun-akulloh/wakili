@@ -1,0 +1,114 @@
+export type Role = 'client' | 'lawyer'
+
+export interface User {
+  id: number
+  email: string
+  first_name: string
+  last_name: string
+  phone_number: string
+  role: Role
+  photo: string | null
+  email_verified: boolean
+  date_joined: string
+  lawyer_profile_id: number | null
+  verification_status: 'pending' | 'verified' | 'rejected' | null
+}
+
+export interface LegalField {
+  id: number
+  name: string
+  slug: string
+}
+
+export interface Lawyer {
+  id: number
+  user_id: number
+  first_name: string
+  last_name: string
+  photo: string | null
+  bio: string
+  admission_year: number | null
+  years_of_practice: number | null
+  specialities: LegalField[]
+  practice_areas: LegalField[]
+  offers_pro_bono: boolean
+  pro_bono_details: string
+  county: string
+  town: string
+  office_address: string
+  active_cases_count: number
+  average_rating: number | null
+  review_count: number
+}
+
+export interface OwnLawyerProfile extends Omit<Lawyer, 'specialities' | 'practice_areas'> {
+  specialities: number[]
+  practice_areas: number[]
+  lsk_number: string
+  verification_status: 'pending' | 'verified' | 'rejected'
+  rejection_reason: string | null
+  verified_at: string | null
+}
+
+export interface PublicUser {
+  id: number
+  first_name: string
+  last_name: string
+  photo: string | null
+  role: Role
+}
+
+export type CaseStatus = 'pending' | 'accepted' | 'declined' | 'cancelled' | 'completed'
+
+export interface Case {
+  id: number
+  client: PublicUser
+  lawyer: PublicUser
+  subject: string
+  description: string
+  legal_field: number | null
+  status: CaseStatus
+  status_note: string
+  decline_reason: string
+  messaging_open: boolean
+  client_rating: { average: number | null; count: number } | null
+  my_review_submitted: boolean
+  created_at: string
+  updated_at: string
+  responded_at: string | null
+  completed_at: string | null
+}
+
+export interface Message {
+  id: number
+  case: number
+  sender: number
+  body: string
+  created_at: string
+  read_at: string | null
+}
+
+export interface Review {
+  id: number
+  case: number
+  reviewer: number
+  reviewer_name: string
+  reviewer_role: Role
+  reviewee: number
+  rating: number
+  comment: string
+  created_at: string
+}
+
+export interface Page<T> {
+  count: number
+  next: string | null
+  previous: string | null
+  results: T[]
+}
+
+export interface Challenge {
+  detail: string
+  challenge_id: string
+  expires_at: string
+}
