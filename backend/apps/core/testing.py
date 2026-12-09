@@ -18,6 +18,15 @@ def make_client_user(email="client@example.com", **extra):
     )
 
 
+_lsk_serial = 1000
+
+
+def next_lsk_number():
+    global _lsk_serial
+    _lsk_serial += 1
+    return f"P.105/{_lsk_serial}/10"
+
+
 def make_lawyer(email="lawyer@example.com", verified=True, county="Nairobi", town="Westlands", specialities=()):
     user = User.objects.create_user(
         email=email, password=PASSWORD, first_name="Otieno", last_name="Odhiambo", role=User.Role.LAWYER,
@@ -28,7 +37,7 @@ def make_lawyer(email="lawyer@example.com", verified=True, county="Nairobi", tow
         county=county,
         town=town,
         admission_year=2010,
-        lsk_number="P.105/1234/10",
+        lsk_number=next_lsk_number(),
         verification_status=(LawyerProfile.Verification.VERIFIED if verified else LawyerProfile.Verification.PENDING),
     )
     for slug in specialities:

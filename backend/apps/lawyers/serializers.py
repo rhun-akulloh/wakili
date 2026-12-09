@@ -1,6 +1,27 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from .models import LawyerProfile, LegalField, current_year
+from .validators import normalize_lsk_number, validate_lsk_number
+
+
+def clean_lsk_number(value, instance=None, required=True):
+    """Normalize, check the format and make sure no other advocate has claimed the number."""
+    value = normalize_lsk_number(value)
+    if not value:
+        if required:
+            raise serializers.ValidationError("Your LSK number is required for verification.")
+        return value
+    try:
+        validate_lsk_number(value)
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(exc.messages)
+    taken = LawyerProfile.objects.filter(lsk_number=value)
+    if instance is not None:
+        taken = taken.exclude(pk=instance.pk)
+    if taken.exists():
+        raise serializers.ValidationError("Another advocate has already registered this LSK number.")
+    return value
 
 
 class LegalFieldSerializer(serializers.ModelSerializer):
@@ -61,20 +82,31 @@ class LawyerOwnProfileSerializer(LawyerPublicSerializer):
         many=True, queryset=LegalField.objects.all(), required=False
     )
     rejection_reason = serializers.SerializerMethodField()
+    lsk_number = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    is_verified = serializers.BooleanField(read_only=True)
 
     class Meta(LawyerPublicSerializer.Meta):
         fields = LawyerPublicSerializer.Meta.fields + [
             "lsk_number",
             "verification_status",
+            "is_verified",
             "rejection_reason",
+            "verification_requested_at",
+            "lsk_check_result",
             "verified_at",
         ]
-        read_only_fields = ["verification_status", "verified_at"]
+        read_only_fields = ["verification_status", "verification_requested_at", "lsk_check_result", "verified_at"]
 
     def get_rejection_reason(self, obj):
         if obj.verification_status == LawyerProfile.Verification.REJECTED:
             return obj.verification_note
         return None
+
+    def validate_lsk_number(self, value):
+        instance = self.instance
+        if instance and instance.is_verified and normalize_lsk_number(value) == instance.lsk_number:
+            return instance.lsk_number
+        return clean_lsk_number(value, instance=instance)
 
     def validate_admission_year(self, value):
         if value is not None and value > current_year():
@@ -92,11 +124,12 @@ class LawyerOwnProfileSerializer(LawyerPublicSerializer):
         return attrs
 
     def update(self, instance, validated_data):
+        from .lsk_check import start_check_for
+
+        before = (instance.lsk_number, instance.admission_year)
         instance = super().update(instance, validated_data)
-        # A rejected lawyer who corrects their details goes back into the review queue.
-        if instance.verification_status == LawyerProfile.Verification.REJECTED and (
-            {"lsk_number", "admission_year"} & set(validated_data)
-        ):
-            instance.verification_status = LawyerProfile.Verification.PENDING
-            instance.save(update_fields=["verification_status"])
+        # New or corrected bar details are checked on the LSK register straight away. This
+        # also moves a rejected lawyer back to pending.
+        if (instance.lsk_number, instance.admission_year) != before:
+            start_check_for(instance)
         return instance

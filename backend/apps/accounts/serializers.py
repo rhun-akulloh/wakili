@@ -3,7 +3,8 @@ from django.contrib.auth import password_validation
 from django.db import transaction
 from rest_framework import serializers
 
-from apps.lawyers.models import LawyerProfile
+from apps.lawyers.models import LawyerProfile, current_year
+from apps.lawyers.serializers import clean_lsk_number
 
 from .models import User
 
@@ -11,10 +12,22 @@ from .models import User
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, style={"input_type": "password"})
     role = serializers.ChoiceField(choices=[User.Role.CLIENT, User.Role.LAWYER])
+    # Lawyers may send their bar details now or later from their profile. Either way they stay
+    # pending until an admin has checked them against the LSK portal.
+    lsk_number = serializers.CharField(max_length=50, required=False, allow_blank=True, write_only=True)
+    admission_year = serializers.IntegerField(required=False, allow_null=True, min_value=1950, write_only=True)
 
     class Meta:
         model = User
-        fields = ["email", "password", "first_name", "last_name", "phone_number", "role"]
+        fields = ["email", "password", "first_name", "last_name", "phone_number", "role", "lsk_number", "admission_year"]
+
+    def validate_lsk_number(self, value):
+        return clean_lsk_number(value, required=False)
+
+    def validate_admission_year(self, value):
+        if value is not None and value > current_year():
+            raise serializers.ValidationError("Admission year cannot be in the future.")
+        return value
 
     def validate_email(self, value):
         value = value.strip().lower()
@@ -23,15 +36,19 @@ class RegisterSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
-        user = User(**{k: v for k, v in attrs.items() if k != "password"})
+        user = User(**{k: v for k, v in attrs.items() if k not in ("password", "lsk_number", "admission_year")})
         password_validation.validate_password(attrs["password"], user)
         return attrs
 
     @transaction.atomic
     def create(self, validated_data):
+        bar = {
+            "lsk_number": validated_data.pop("lsk_number", ""),
+            "admission_year": validated_data.pop("admission_year", None),
+        }
         user = User.objects.create_user(**validated_data)
         if user.is_lawyer:
-            LawyerProfile.objects.create(user=user)
+            LawyerProfile.objects.create(user=user, **bar)
         return user
 
 

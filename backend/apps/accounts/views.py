@@ -10,6 +10,8 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.lawyers.lsk_check import start_check_for
+
 from .models import OTPChallenge
 from .otp import issue_challenge, resend_challenge
 from .serializers import (
@@ -112,6 +114,10 @@ class OTPVerifyView(AuthThrottleMixin, APIView):
         if not user.email_verified:
             user.email_verified = True
             user.save(update_fields=["email_verified"])
+            # First sign-in of a new lawyer: start the LSK register check straight away.
+            profile = getattr(user, "lawyer_profile", None) if user.is_lawyer else None
+            if profile is not None and not profile.lsk_check_result:
+                start_check_for(profile)
         update_last_login(None, user)
 
         refresh = RefreshToken.for_user(user)

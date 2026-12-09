@@ -46,7 +46,10 @@ export interface OwnLawyerProfile extends Omit<Lawyer, 'specialities' | 'practic
   practice_areas: number[]
   lsk_number: string
   verification_status: 'pending' | 'verified' | 'rejected'
+  is_verified: boolean
   rejection_reason: string | null
+  verification_requested_at: string | null
+  lsk_check_result: '' | 'queued' | 'running' | 'match' | 'barred' | 'inactive' | 'name_mismatch' | 'not_found' | 'needs_review' | 'error'
   verified_at: string | null
 }
 

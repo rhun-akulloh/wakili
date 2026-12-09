@@ -7,6 +7,7 @@ import { formatDate, fullName, STATUS_LABEL } from '../lib/format'
 import type { Case, OwnLawyerProfile, Page, User } from '../lib/types'
 import Icon, { type IconName } from '../components/Icon'
 import { Alert, Avatar, FieldError, Logo, Photo } from '../components/ui'
+import LskNumberField, { YearSelect } from '../components/LskNumberField'
 
 type Tab = 'requests' | 'cases' | 'messages' | 'profile'
 
@@ -34,13 +35,7 @@ export default function Dashboard() {
             <Photo person={user} />
           </button>
         </div>
-        {lawyer && user.verification_status !== 'verified' && (
-          <Alert tone={user.verification_status === 'rejected' ? 'error' : 'info'}>
-            {user.verification_status === 'rejected'
-              ? 'Your verification was not approved. Open your profile to see why and update your details.'
-              : 'Your profile is being checked against the LSK register. You will appear in search once approved.'}
-          </Alert>
-        )}
+        {lawyer && <VerificationBanner />}
         {params.get('incomplete') && <Alert>Some of your sign-up details did not save. Please complete your profile below.</Alert>}
         <Stats lawyer={lawyer} />
         {tab === 'profile' ? (
@@ -53,6 +48,74 @@ export default function Dashboard() {
       </main>
     </div>
   )
+}
+
+/** Plain words for where a lawyer's verification stands, from the LSK register check. */
+export function verificationMessage(p: OwnLawyerProfile): { tone: 'info' | 'error' | 'success'; text: string } {
+  if (p.verification_status === 'verified') return { tone: 'success', text: 'You are verified on the LSK register and appear in search.' }
+  if (p.verification_status === 'rejected')
+    return { tone: 'error', text: p.rejection_reason || 'Your verification was not approved. Check your details on your profile.' }
+  switch (p.lsk_check_result) {
+    case 'queued':
+    case 'running':
+      return { tone: 'info', text: 'Checking your admission number on the LSK register now. This usually takes under a minute.' }
+    case 'match':
+      return { tone: 'info', text: 'Your number matches the LSK register. Our team will confirm it shortly.' }
+    case 'not_found':
+      return { tone: 'error', text: `We could not find ${p.lsk_number} on the LSK register. Check the number on your profile; saving a corrected number checks it again.` }
+    case 'name_mismatch':
+      return { tone: 'error', text: `The LSK register lists ${p.lsk_number} under a different name. If the number is wrong, correct it on your profile. Otherwise our team will review it.` }
+    case 'inactive':
+      return { tone: 'info', text: 'The LSK register shows no practising certificate for you this year. Our team will review your profile.' }
+    case 'error':
+      return { tone: 'info', text: 'We could not reach the LSK register just now, so our team will check your details by hand.' }
+    case 'needs_review':
+      return { tone: 'info', text: 'Our team will check your details against the LSK register. You will appear in search once approved.' }
+    default:
+      return p.lsk_number
+        ? { tone: 'info', text: 'Your details are waiting to be checked against the LSK register.' }
+        : { tone: 'info', text: 'Add your LSK admission number on your profile so we can verify you.' }
+  }
+}
+
+const isChecking = (p: OwnLawyerProfile | null) => p?.lsk_check_result === 'queued' || p?.lsk_check_result === 'running'
+
+/** Top-of-page status for lawyers. Follows the LSK check live while it runs. */
+function VerificationBanner() {
+  const { user, reload } = useAuth()
+  const [p, setP] = useState<OwnLawyerProfile | null>(null)
+  const [justVerified, setJustVerified] = useState(false)
+
+  useEffect(() => {
+    if (user?.verification_status === 'verified' && !justVerified) return
+    let stop = false
+    let timer = 0
+    const load = async () => {
+      try {
+        const fresh = await api<OwnLawyerProfile>('lawyers/me/')
+        if (stop) return
+        setP(fresh)
+        if (isChecking(fresh)) timer = window.setTimeout(load, 4000)
+        else if (fresh.verification_status !== user?.verification_status) {
+          if (fresh.verification_status === 'verified') setJustVerified(true)
+          reload()
+        }
+      } catch {
+        // the banner is a nicety; the profile page shows errors
+      }
+    }
+    load()
+    return () => {
+      stop = true
+      window.clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.verification_status, user?.id])
+
+  if (!p) return null
+  if (p.verification_status === 'verified' && !justVerified) return null
+  const { tone, text } = verificationMessage(p)
+  return <Alert tone={tone}>{text}</Alert>
 }
 
 function Sidebar({ lawyer, tab, setTab }: { lawyer: boolean; tab: Tab; setTab: (t: Tab) => void }) {
@@ -309,6 +372,27 @@ function LawyerEditor() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState<{ tone: 'error' | 'success'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [requesting, setRequesting] = useState(false)
+  const [verifyMsg, setVerifyMsg] = useState<{ tone: 'error' | 'success'; text: string } | null>(null)
+
+  // While the LSK register check runs in the background, look again every few seconds.
+  const checking = isChecking(p)
+  useEffect(() => {
+    if (!checking) return
+    const timer = window.setTimeout(async () => {
+      try {
+        const fresh = await api<OwnLawyerProfile>('lawyers/me/')
+        setP((cur) => (cur ? { ...cur, verification_status: fresh.verification_status, rejection_reason: fresh.rejection_reason, lsk_check_result: fresh.lsk_check_result, verified_at: fresh.verified_at } : fresh))
+        if (fresh.verification_status !== 'pending') {
+          setVerifyMsg(null)
+          reload()
+        }
+      } catch {
+        // try again on the next tick
+      }
+    }, 4000)
+    return () => window.clearTimeout(timer)
+  }, [checking, p?.lsk_check_result, reload])
 
   useEffect(() => {
     api<OwnLawyerProfile>('lawyers/me/').then(setP).catch((e) => setMsg({ tone: 'error', text: e.message }))
@@ -319,12 +403,8 @@ function LawyerEditor() {
   const set = <K extends keyof OwnLawyerProfile>(k: K, v: OwnLawyerProfile[K]) => setP({ ...p, [k]: v })
   const toggle = (k: 'specialities' | 'practice_areas', id: number) => set(k, p[k].includes(id) ? p[k].filter((x) => x !== id) : [...p[k], id])
 
-  async function save(e?: FormEvent) {
-    e?.preventDefault()
-    if (!p) return
-    setBusy(true)
-    setErrors({})
-    setMsg(null)
+  /** Sends the form to the API and returns the saved profile. */
+  async function persist(p: OwnLawyerProfile) {
     const body: Record<string, unknown> = {
       bio: p.bio,
       specialities: p.specialities,
@@ -336,8 +416,17 @@ function LawyerEditor() {
       office_address: p.office_address,
     }
     if (!locked) Object.assign(body, { lsk_number: p.lsk_number, admission_year: p.admission_year })
+    return api<OwnLawyerProfile>('lawyers/me/', { method: 'PATCH', body })
+  }
+
+  async function save(e?: FormEvent) {
+    e?.preventDefault()
+    if (!p) return
+    setBusy(true)
+    setErrors({})
+    setMsg(null)
     try {
-      setP(await api<OwnLawyerProfile>('lawyers/me/', { method: 'PATCH', body }))
+      setP(await persist(p))
       setMsg({ tone: 'success', text: 'Profile saved.' })
       reload()
     } catch (err) {
@@ -347,6 +436,28 @@ function LawyerEditor() {
       setBusy(false)
     }
   }
+
+  /** Save the form first, so the LSK details checked are the ones on screen, then ask for review. */
+  async function requestVerification() {
+    if (!p) return
+    setRequesting(true)
+    setErrors({})
+    setVerifyMsg(null)
+    try {
+      await persist(p)
+      setP(await api<OwnLawyerProfile>('lawyers/me/request-verification/', { method: 'POST' }))
+      setVerifyMsg({ tone: 'success', text: 'Verification requested. We are checking the LSK register and will email you the result.' })
+      reload()
+    } catch (err) {
+      if (err instanceof ApiError) setErrors(err.fields)
+      setVerifyMsg({ tone: 'error', text: (err as Error).message })
+    } finally {
+      setRequesting(false)
+    }
+  }
+
+  const requestedOn = p.verification_requested_at ? new Date(p.verification_requested_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : null
+  const verifyHint = verificationMessage(p).text
 
   const statusText = { verified: 'Verified with LSK', pending: 'Verification pending', rejected: 'Verification not approved' }[p.verification_status]
 
@@ -364,18 +475,32 @@ function LawyerEditor() {
         <div className="edit-fields">
           <span className={`status verify-badge ${p.verification_status === 'pending' ? 'status-gold' : p.verification_status === 'rejected' ? 'status-red' : ''}`}>{statusText}</span>
           {p.rejection_reason && <Alert>{p.rejection_reason}</Alert>}
+          {!locked && (
+            <div className="verify-request">
+              <p className="field-hint">{verifyHint}</p>
+              <button type="button" className="button button-gold button-small" disabled={requesting || busy || checking} onClick={requestVerification}>
+                {requesting ? 'Sending…' : checking ? 'Checking…' : requestedOn && p.verification_status === 'pending' ? 'Send a reminder' : 'Request verification'}
+              </button>
+              {verifyMsg && <Alert tone={verifyMsg.tone}>{verifyMsg.text}</Alert>}
+            </div>
+          )}
           <label>Professional summary<textarea value={p.bio} onChange={(e) => set('bio', e.target.value)} placeholder="Your experience, the courts you appear in, languages you speak…" /></label>
           <div className="form-row">
-            <label>
-              LSK number
-              <input value={p.lsk_number ?? ''} disabled={locked} onChange={(e) => set('lsk_number', e.target.value)} />
-              {locked ? <span className="field-hint">Locked after verification.</span> : <FieldError text={errors.lsk_number} />}
-            </label>
-            <label>
-              Year admitted
-              <input type="number" min={1950} max={new Date().getFullYear()} value={p.admission_year ?? ''} disabled={locked} onChange={(e) => set('admission_year', e.target.value ? Number(e.target.value) : null)} />
-              <FieldError text={errors.admission_year} />
-            </label>
+            <YearSelect
+              value={p.admission_year}
+              disabled={locked}
+              error={errors.admission_year}
+              onChange={(y) => set('admission_year', y)}
+            />
+            <LskNumberField
+              value={p.lsk_number ?? ''}
+              year={p.admission_year}
+              expectedName={`${user.first_name} ${user.last_name}`}
+              disabled={locked}
+              lockedNote="Locked after verification."
+              error={errors.lsk_number}
+              onChange={(v) => { setP((cur) => (cur ? { ...cur, lsk_number: v } : cur)); if (errors.lsk_number) setErrors({ ...errors, lsk_number: '' }) }}
+            />
           </div>
           <div className="form-row">
             <label>

@@ -82,6 +82,8 @@ Codes expire after 10 minutes and allow 5 wrong tries. Codes are stored hashed.
 | GET | `lawyers/<id>/` | Public profile. |
 | GET | `lawyers/<id>/reviews/` | Public reviews of the lawyer. |
 | GET, PATCH | `lawyers/me/` | Lawyers only. Edit your profile. LSK number and admission year are locked once verified. |
+| POST | `lawyers/lsk-lookup/` | Public. `{"lsk_number": "P.105/1234/15"}` looks the number up on the LSK register and returns the name and status found. Cached, limited to `LSK_LOOKUP_PER_HOUR` per address. |
+| POST | `lawyers/me/request-verification/` | Lawyers only. Submit saved LSK details for checking. Starts the LSK register check. Once a day while pending. |
 | GET | `legal-fields/` | Public. The list of specialities and practice areas (managed in admin). |
 | GET | `counties/` | Public. Kenya's 47 counties. |
 
@@ -127,6 +129,7 @@ The browser's `EventSource` can't send headers, so the stream accepts the access
 
 ## Admin tasks
 
+- **LSK register check:** right after a new lawyer confirms their email code (and whenever they change their admission number or year, or press Request verification), a background worker searches their P.105 admission number on the public LSK search page with headless Chromium (`pip install -r requirements.txt` then `playwright install chromium`). A clean match (number found, name agrees, status Active) is verified automatically; Struck Off or Suspended is rejected. Everything else, including any failure, stays pending with the evidence shown in admin under *LSK register check*. Switch off with `LSK_AUTO_CHECK=0`, or keep the check but decide by hand with `LSK_AUTO_APPROVE=0`. Try a lookup with `python manage.py check_lsk --search "P.105/1234/10"`; run the queue from a scheduler with `python manage.py check_lsk`. The page selectors live in `apps/lawyers/lsk_register.py`, with sample pages in `apps/lawyers/tests/lsk_pages/`.
 - **Verify lawyers:** Admin → Lawyer profiles → filter by *Pending*. Check the name and LSK number on the LSK portal, then use the *Mark selected lawyers as verified* action, or open the profile and change the status. To reject, write a note first; it's emailed to the lawyer.
 - **Specialities list:** Admin → Legal fields. A starter list of common Kenyan practice fields is added by the migrations.
 

@@ -6,6 +6,7 @@ import { useLegalFields } from '../lib/hooks'
 import type { Challenge, Role, User } from '../lib/types'
 import Header from '../components/Header'
 import Icon from '../components/Icon'
+import LskNumberField, { lskNumberProblem, YearSelect } from '../components/LskNumberField'
 import { Alert, FieldError } from '../components/ui'
 
 const MAX_PHOTO = 5 * 1024 * 1024
@@ -19,7 +20,7 @@ export default function Auth({ register = false }: { register?: boolean }) {
 
   const [role, setRole] = useState<Role>(params.get('role') === 'lawyer' ? 'lawyer' : 'client')
   const [form, setForm] = useState({ first_name: '', last_name: '', email: '', password: '' })
-  const [bar, setBar] = useState({ lsk_number: '', admission_year: '', field: '' })
+  const [bar, setBar] = useState<{ lsk_number: string; admission_year: number | null; field: string }>({ lsk_number: '', admission_year: null, field: '' })
   const [photo, setPhoto] = useState<File | null>(null)
   const [remember, setRemember] = useState(true)
   const [agreed, setAgreed] = useState(false)
@@ -36,13 +37,24 @@ export default function Auth({ register = false }: { register?: boolean }) {
     setError('')
     setErrors({})
     if (lawyerSignup) {
-      const year = Number(bar.admission_year)
-      if (!year || year < 1950 || year > new Date().getFullYear()) return setErrors({ admission_year: 'Enter a valid year.' })
+      const found: Record<string, string> = {}
+      const lsk = lskNumberProblem(bar.lsk_number)
+      if (lsk) found.lsk_number = lsk
+      const year = bar.admission_year
+      if (!year || year < 1950 || year > new Date().getFullYear()) found.admission_year = 'Choose the year you were admitted.'
+      if (Object.keys(found).length) return setErrors(found)
     }
     setBusy(true)
     try {
       const res = register
-        ? await api<Challenge>('auth/register/', { method: 'POST', auth: false, body: { ...form, role } })
+        ? await api<Challenge>('auth/register/', {
+            method: 'POST',
+            auth: false,
+            // Bar details go with the sign-up so a bad or taken LSK number is shown on this form.
+            body: lawyerSignup
+              ? { ...form, role, lsk_number: bar.lsk_number, admission_year: bar.admission_year }
+              : { ...form, role },
+          })
         : await api<Challenge>('auth/login/', { method: 'POST', auth: false, body: { email: form.email, password: form.password } })
       setChallenge(res.challenge_id)
     } catch (err) {
@@ -62,11 +74,7 @@ export default function Auth({ register = false }: { register?: boolean }) {
         if (lawyerSignup) {
           await api('lawyers/me/', {
             method: 'PATCH',
-            body: {
-              lsk_number: bar.lsk_number,
-              admission_year: Number(bar.admission_year),
-              specialities: bar.field ? [Number(bar.field)] : [],
-            },
+            body: { specialities: bar.field ? [Number(bar.field)] : [] },
           })
         }
         if (photo) {
@@ -124,8 +132,8 @@ export default function Auth({ register = false }: { register?: boolean }) {
             {lawyerSignup && (
               <>
                 <div className="form-row">
-                  <label>LSK number<input required placeholder="LSK/2025/0000" value={bar.lsk_number} onChange={(e) => setBar({ ...bar, lsk_number: e.target.value })} /></label>
-                  <label>Year admitted<input required inputMode="numeric" placeholder="2014" value={bar.admission_year} onChange={(e) => setBar({ ...bar, admission_year: e.target.value.replace(/\D/g, '').slice(0, 4) })} /><FieldError text={errors.admission_year} /></label>
+                  <YearSelect value={bar.admission_year} error={errors.admission_year} onChange={(y) => { setBar((b) => ({ ...b, admission_year: y })); if (errors.admission_year) setErrors({ ...errors, admission_year: '' }) }} />
+                  <LskNumberField value={bar.lsk_number} year={bar.admission_year} expectedName={`${form.first_name} ${form.last_name}`} error={errors.lsk_number} onChange={(v) => { setBar((b) => ({ ...b, lsk_number: v })); if (errors.lsk_number) setErrors({ ...errors, lsk_number: '' }) }} />
                 </div>
                 <label>
                   Primary area of practice

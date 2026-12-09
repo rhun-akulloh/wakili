@@ -5,6 +5,7 @@ A local `.env` file is loaded automatically in development (see `.env.example`).
 """
 
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -149,6 +150,24 @@ OTP_MAX_RESENDS = int(os.environ.get("OTP_MAX_RESENDS", "3"))
 
 # --- Uploads ---------------------------------------------------------------
 MAX_PHOTO_UPLOAD_BYTES = int(os.environ.get("MAX_PHOTO_UPLOAD_BYTES", str(5 * 1024 * 1024)))
+
+# --- LSK register check ----------------------------------------------------
+# When a lawyer requests verification, a background worker looks their admission number up on
+# the public LSK search page with a headless browser (needs `playwright install chromium`).
+LSK_AUTO_CHECK = env_bool("LSK_AUTO_CHECK", sys.argv[1:2] != ["test"])
+# Verify on a clean match and reject on a struck off or suspended result. Off: the check only
+# records its evidence and an admin decides.
+LSK_AUTO_APPROVE = env_bool("LSK_AUTO_APPROVE", True)
+LSK_SEARCH_URL = os.environ.get("LSK_SEARCH_URL", "https://online.lsk.or.ke/")
+LSK_CHECK_TIMEOUT = float(os.environ.get("LSK_CHECK_TIMEOUT", "30"))
+LSK_CHECK_MIN_INTERVAL = float(os.environ.get("LSK_CHECK_MIN_INTERVAL", "5"))
+LSK_CHECK_CACHE_SECONDS = int(os.environ.get("LSK_CHECK_CACHE_SECONDS", str(6 * 3600)))
+LSK_CHECK_USER_AGENT = os.environ.get(
+    "LSK_CHECK_USER_AGENT", "WakiliAdvocateCheck/1.0 (advocate verification for the Wakili app)"
+)
+LSK_BROWSER_PATH = os.environ.get("LSK_BROWSER_PATH", "")
+# Live lookups from the signup and profile forms, per address per hour.
+LSK_LOOKUP_PER_HOUR = int(os.environ.get("LSK_LOOKUP_PER_HOUR", "20"))
 
 # --- Server-sent events ----------------------------------------------------
 SSE_POLL_INTERVAL_SECONDS = float(os.environ.get("SSE_POLL_INTERVAL_SECONDS", "2"))

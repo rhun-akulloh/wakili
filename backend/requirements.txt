@@ -9,5 +9,7 @@ uvicorn[standard]==0.56.0
 whitenoise==6.12.0
 dj-database-url==3.1.2
 python-dotenv==1.2.4
+# Headless browser for the LSK register check; after installing run: playwright install chromium
+playwright==1.65.3
 # PostgreSQL driver, needed when DATABASE_URL points at Postgres
 psycopg[binary]>=3.2

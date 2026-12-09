@@ -4,6 +4,7 @@ from django.db import models
 from django.utils import timezone
 
 from .counties import COUNTY_CHOICES
+from .validators import normalize_lsk_number, validate_lsk_number
 
 
 class LegalField(models.Model):
@@ -32,12 +33,25 @@ class LawyerProfile(models.Model):
         VERIFIED = "verified", "Verified"
         REJECTED = "rejected", "Rejected"
 
+    class LskCheck(models.TextChoices):
+        NOT_RUN = "", "Not checked"
+        QUEUED = "queued", "Waiting to check"
+        RUNNING = "running", "Checking now"
+        MATCH = "match", "Match: active advocate"
+        BARRED = "barred", "Struck off or suspended"
+        INACTIVE = "inactive", "Inactive this year"
+        NAME_MISMATCH = "name_mismatch", "Name does not match"
+        NOT_FOUND = "not_found", "Not found"
+        NEEDS_REVIEW = "needs_review", "Needs a person to check"
+        ERROR = "error", "Check failed"
+
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lawyer_profile")
     lsk_number = models.CharField(
-        "LSK / practising certificate number",
+        "LSK admission number",
         max_length=50,
         blank=True,
-        help_text="Used by admins to look the advocate up on the Law Society of Kenya portal.",
+        validators=[validate_lsk_number],
+        help_text="Advocate admission number, e.g. P.105/1234/15. Checked against the LSK register.",
     )
     admission_year = models.PositiveIntegerField(
         "year of admission to the bar",
@@ -60,6 +74,14 @@ class LawyerProfile(models.Model):
     verification_note = models.TextField(
         blank=True, help_text="Internal note, or the reason shown to the lawyer if rejected."
     )
+    verification_requested_at = models.DateTimeField(
+        null=True, blank=True, help_text="When the lawyer last asked for their LSK details to be checked."
+    )
+    lsk_check_result = models.CharField(
+        "LSK register check", max_length=20, choices=LskCheck.choices, default="", blank=True, db_index=True
+    )
+    lsk_check_note = models.TextField("LSK register evidence", blank=True)
+    lsk_checked_at = models.DateTimeField("LSK register checked at", null=True, blank=True)
     verified_at = models.DateTimeField(null=True, blank=True)
     verified_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
@@ -70,6 +92,14 @@ class LawyerProfile(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lsk_number"],
+                condition=~models.Q(lsk_number=""),
+                name="unique_lsk_number",
+                violation_error_message="Another advocate has already registered this LSK number.",
+            )
+        ]
 
     def __str__(self):
         return f"{self.user.full_name} ({self.get_verification_status_display()})"
@@ -84,8 +114,18 @@ class LawyerProfile(models.Model):
             return None
         return max(current_year() - self.admission_year, 0)
 
+    def save(self, *args, **kwargs):
+        self.lsk_number = normalize_lsk_number(self.lsk_number)
+        super().save(*args, **kwargs)
+
     def clean(self):
         from django.core.exceptions import ValidationError
 
+        self.lsk_number = normalize_lsk_number(self.lsk_number)
+        errors = {}
         if self.admission_year and self.admission_year > current_year():
-            raise ValidationError({"admission_year": "Admission year cannot be in the future."})
+            errors["admission_year"] = "Admission year cannot be in the future."
+        if self.verification_status == self.Verification.VERIFIED and not self.lsk_number:
+            errors["lsk_number"] = "A lawyer cannot be verified without an LSK number."
+        if errors:
+            raise ValidationError(errors)
