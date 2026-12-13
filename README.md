@@ -13,3 +13,7 @@ frontend/   React (Vite) app
 
 - Backend: see [backend/README.md](backend/README.md) for setup, tests and the API reference.
 - Frontend: see [frontend/README.md](frontend/README.md) for setup and deploying on Vercel.
+
+## Deploying
+
+See [DEPLOY.md](DEPLOY.md) for step-by-step setup on Render.
