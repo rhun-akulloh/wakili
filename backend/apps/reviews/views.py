@@ -7,6 +7,8 @@ from rest_framework.response import Response
 from apps.bookings.views import get_case_for_participant
 from apps.bookings.models import CaseRequest
 
+from apps.notifications import service as notifications
+
 from .models import Review
 from .serializers import ReviewSerializer
 
@@ -30,6 +32,7 @@ class CaseReviewView(generics.GenericAPIView):
         try:
             with transaction.atomic():
                 review = serializer.save(case=case, reviewer=request.user, reviewee=case.other_party(request.user))
+                notifications.review_event(review)
         except IntegrityError:
             raise ValidationError({"detail": "You have already reviewed this case."})
         return Response(self.get_serializer(review).data, status=status.HTTP_201_CREATED)

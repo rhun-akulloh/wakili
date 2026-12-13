@@ -20,6 +20,7 @@ urlpatterns = [
     path("api/", include("apps.bookings.urls")),
     path("api/", include("apps.messaging.urls")),
     path("api/", include("apps.reviews.urls")),
+    path("api/", include("apps.notifications.urls")),
 ]
 
 if settings.DEBUG:

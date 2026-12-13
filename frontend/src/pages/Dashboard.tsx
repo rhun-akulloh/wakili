@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import NotificationBell from '../components/NotificationBell'
+import { useReloadOnNotification } from '../lib/notifications'
 import { api, ApiError } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useApi, useCounties, useLegalFields } from '../lib/hooks'
@@ -31,9 +33,12 @@ export default function Dashboard() {
             <span className="eyebrow gold">{lawyer ? 'Advocate portal' : 'Client account'}</span>
             <h1>{greeting}, {user.first_name}.</h1>
           </div>
-          <button className="avatar-initials" onClick={() => setTab('profile')} aria-label="Your profile">
-            <Photo person={user} />
-          </button>
+          <div className="dashboard-top-actions">
+            <NotificationBell />
+            <button className="avatar-initials" onClick={() => setTab('profile')} aria-label="Your profile">
+              <Photo person={user} />
+            </button>
+          </div>
         </div>
         {lawyer && <VerificationBanner />}
         {params.get('incomplete') && <Alert>Some of your sign-up details did not save. Please complete your profile below.</Alert>}
@@ -176,6 +181,7 @@ function MattersTab({ lawyer, cases }: { lawyer: boolean; cases: boolean }) {
   // Lawyers: "Requests" = pending, "Cases" = everything else. Clients see all matters together.
   const path = lawyer && !cases ? 'cases/?status=pending' : 'cases/'
   const { data, loading, reload } = useApi<Page<Case>>(path)
+  useReloadOnNotification(reload)
   const list = data?.results.filter((c) => !(lawyer && cases && c.status === 'pending')) ?? []
   const navigate = useNavigate()
   const [busy, setBusy] = useState<number | null>(null)
@@ -221,6 +227,7 @@ function MattersTab({ lawyer, cases }: { lawyer: boolean; cases: boolean }) {
                 <div className="matter-title">
                   <h3>{c.subject}</h3>
                   <span className={statusClass(c.status)}>{lawyer && c.status === 'pending' ? 'New request' : STATUS_LABEL[c.status]}</span>
+                  {c.unread_messages > 0 && <span className="unread" title="Unread messages">{c.unread_messages}</span>}
                 </div>
                 <p>{lawyer ? 'From' : 'With'} <b>{fullName(other)}</b></p>
                 <span className="muted"><Icon name="clock" size={14} /> {c.status === 'pending' ? 'Sent' : 'Updated'} {formatDate(c.updated_at)}</span>
@@ -249,7 +256,8 @@ function MattersTab({ lawyer, cases }: { lawyer: boolean; cases: boolean }) {
 }
 
 function MessagesTab({ lawyer }: { lawyer: boolean }) {
-  const { data, loading } = useApi<Page<Case>>('cases/')
+  const { data, loading, reload } = useApi<Page<Case>>('cases/')
+  useReloadOnNotification(reload)
   const navigate = useNavigate()
   const list = data?.results.filter((c) => c.status === 'accepted' || c.status === 'completed') ?? []
   return (
@@ -269,7 +277,7 @@ function MessagesTab({ lawyer }: { lawyer: boolean }) {
               <Avatar person={other} />
               <div>
                 <div className="message-row">
-                  <h3>{fullName(other)}</h3>
+                  <h3>{fullName(other)}{c.unread_messages > 0 && <span className="unread" title="Unread messages">{c.unread_messages}</span>}</h3>
                   <span>{formatDate(c.updated_at)}</span>
                 </div>
                 <p>{c.subject} · {STATUS_LABEL[c.status]}</p>

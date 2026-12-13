@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
 
 export type IconName =
-  | 'arrow' | 'briefcase' | 'calendar' | 'check' | 'chevron' | 'clock' | 'lock' | 'mail'
+  | 'arrow' | 'bell' | 'briefcase' | 'calendar' | 'check' | 'chevron' | 'clock' | 'lock' | 'mail'
   | 'map' | 'menu' | 'message' | 'search' | 'shield' | 'star' | 'user'
 
 const paths: Record<IconName, ReactNode> = {
   arrow: <><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></>,
+  bell: <><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></>,
   briefcase: <><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2" /></>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></>,
   check: <path d="m5 12 4 4L19 6" />,

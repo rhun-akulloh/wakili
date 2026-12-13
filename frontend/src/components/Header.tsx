@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import Icon from './Icon'
+import NotificationBell from './NotificationBell'
 import { Logo } from './ui'
 
 export default function Header({ dark = false }: { dark?: boolean }) {
@@ -39,6 +40,7 @@ export default function Header({ dark = false }: { dark?: boolean }) {
             </>
           )}
         </div>
+        {user && <NotificationBell />}
       </div>
     </header>
   )
