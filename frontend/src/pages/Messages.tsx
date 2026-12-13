@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useApi } from '../lib/hooks'
 import { useMessages } from '../lib/useMessages'
+import { useNotifications, useReloadOnNotification } from '../lib/notifications'
+import NotificationBell from '../components/NotificationBell'
 import { formatDate, formatTime, fullName, STATUS_LABEL } from '../lib/format'
 import type { Case, Message, Page, User } from '../lib/types'
 import Icon from '../components/Icon'
@@ -12,8 +14,22 @@ import { Alert, Avatar, Logo, Verified } from '../components/ui'
 export default function Messages() {
   const { id } = useParams()
   const { user } = useAuth()
-  const { data: c, error, setData } = useApi<Case>(`cases/${id}/`)
-  const { data: all } = useApi<Page<Case>>('cases/')
+  const { data: c, error, setData, reload } = useApi<Case>(`cases/${id}/`)
+  const { data: all, reload: reloadAll } = useApi<Page<Case>>('cases/')
+  const { items, latest, markRead } = useNotifications()
+  useReloadOnNotification(reloadAll)
+
+  // A request was accepted, declined, cancelled or completed while this case is open: show it.
+  useEffect(() => {
+    if (latest && latest.case === Number(id) && latest.kind !== 'message') reload()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latest])
+
+  // Opening a case clears its notifications.
+  useEffect(() => {
+    if (items.some((n) => n.case === Number(id) && !n.read_at)) markRead({ case: Number(id) })
+  }, [id, items, markRead])
+
   if (!user) return null
 
   const lawyer = user.role === 'lawyer'
@@ -35,6 +51,7 @@ export default function Messages() {
                 <b>{fullName(other)}</b>
                 <p>{x.subject}</p>
               </div>
+              {x.unread_messages > 0 && x.id !== Number(id) && <span title="Unread messages">{x.unread_messages}</span>}
             </Link>
           )
         })}
@@ -94,6 +111,7 @@ function CaseChat({ c, user, onChange }: { c: Case; user: User; onChange: (c: Ca
         {c.status === 'completed' && !c.my_review_submitted && (
           <Link className="button button-outline button-small" to={`/cases/${c.id}/review`}>Leave a review</Link>
         )}
+        <NotificationBell />
       </header>
       <div>
         <div className="case-privacy">
@@ -200,11 +218,40 @@ function Thread({ c, user }: { c: Case; user: User }) {
   const [draft, setDraft] = useState('')
   const [error, setError] = useState('')
   const body = useRef<HTMLDivElement>(null)
+  // ?message=<id> (from a notification) opens the chat at that message.
+  const [params] = useSearchParams()
+  const target = Number(params.get('message')) || null
+  const [highlight, setHighlight] = useState<number | null>(null)
+  const jumped = useRef<number | null>(null)
+  const stickToBottom = useRef(true)
 
   useEffect(() => {
-    body.current?.scrollTo({ top: body.current.scrollHeight, behavior: 'smooth' })
+    const el = body.current
     if (messages.some((m) => m.sender !== user.id && !m.read_at)) markRead()
-  }, [messages, user.id, markRead])
+    if (!el || messages.length === 0) return
+    if (target && jumped.current !== target) {
+      const node = el.querySelector<HTMLElement>(`[data-message="${target}"]`)
+      if (node) {
+        jumped.current = target
+        stickToBottom.current = false
+        // Scroll only the chat panel, not the whole page.
+        const offset = node.getBoundingClientRect().top - el.getBoundingClientRect().top
+        el.scrollTop += offset - el.clientHeight / 2 + node.offsetHeight / 2
+        setHighlight(target)
+        return
+      }
+    }
+    // Follow new messages unless the reader has scrolled up (your own messages always scroll).
+    if (stickToBottom.current || messages.at(-1)?.sender === user.id) {
+      el.scrollTo({ top: el.scrollHeight, behavior: jumped.current ? 'smooth' : 'auto' })
+    }
+  }, [messages, user.id, markRead, target])
+
+  useEffect(() => {
+    if (!highlight) return
+    const t = setTimeout(() => setHighlight(null), 4000)
+    return () => clearTimeout(t)
+  }, [highlight])
 
   async function submit(e?: FormEvent) {
     e?.preventDefault()
@@ -230,14 +277,21 @@ function Thread({ c, user }: { c: Case; user: User }) {
 
   return (
     <>
-      <div className="chat-body" ref={body}>
+      <div
+        className="chat-body"
+        ref={body}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+        }}
+      >
         {open && <span className={`live-dot ${connected ? 'on' : ''}`} style={{ alignSelf: 'flex-end', marginBottom: 12 }}>{connected ? 'Live' : 'Connecting…'}</span>}
         {messages.length === 0 && <div className="date-divider">No messages yet. Say hello.</div>}
         {rows.map((r) =>
           typeof r === 'string' ? (
             <div className="date-divider" key={r}>{r}</div>
           ) : (
-            <div key={r.id} className={`bubble ${r.sender === user.id ? 'me' : 'them'}`}>
+            <div key={r.id} data-message={r.id} className={`bubble ${r.sender === user.id ? 'me' : 'them'} ${highlight === r.id ? 'is-target' : ''}`}>
               <p style={{ whiteSpace: 'pre-line' }}>{r.body}</p>
               <span>{formatTime(r.created_at)}{r.sender === user.id && r.read_at ? ' · Read' : ''}</span>
             </div>

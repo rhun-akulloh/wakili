@@ -76,6 +76,7 @@ export interface Case {
   messaging_open: boolean
   client_rating: { average: number | null; count: number } | null
   my_review_submitted: boolean
+  unread_messages: number
   created_at: string
   updated_at: string
   responded_at: string | null
@@ -114,4 +115,19 @@ export interface Challenge {
   detail: string
   challenge_id: string
   expires_at: string
+}
+
+export type NotificationKind = 'request' | 'accepted' | 'declined' | 'cancelled' | 'completed' | 'message' | 'review'
+
+export interface Notification {
+  id: number
+  kind: NotificationKind
+  title: string
+  preview: string
+  count: number
+  case: number | null
+  message: number | null
+  actor: { id: number; first_name: string; last_name: string; photo: string | null } | null
+  created_at: string
+  read_at: string | null
 }

@@ -1,5 +1,5 @@
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import Http404
 from rest_framework import mixins, status
 from rest_framework.decorators import action
@@ -8,6 +8,8 @@ from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
 
 from apps.accounts.permissions import IsClient
+from apps.notifications import service as notifications
+from apps.notifications.models import Notification
 
 from .models import CaseRequest
 from .serializers import CaseRequestSerializer, DeclineSerializer, StatusNoteSerializer
@@ -42,7 +44,10 @@ class CaseRequestViewSet(mixins.ListModelMixin, GenericViewSet):
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_queryset(self):
-        qs = cases_for(self.request.user)
+        user = self.request.user
+        qs = cases_for(user).annotate(
+            unread_messages=Count("messages", filter=Q(messages__read_at__isnull=True) & ~Q(messages__sender=user))
+        ).order_by("-created_at")
         role = self.request.query_params.get("role")
         if role == "client":
             qs = qs.filter(client=self.request.user)
@@ -61,6 +66,7 @@ class CaseRequestViewSet(mixins.ListModelMixin, GenericViewSet):
         try:
             with transaction.atomic():
                 case = serializer.save(client=request.user)
+                notifications.case_event(case, Notification.Kind.REQUEST, request.user)
         except IntegrityError:
             raise ValidationError({"lawyer_profile_id": "You already have a pending request with this lawyer."})
         return Response(self.get_serializer(case).data, status=status.HTTP_201_CREATED)
@@ -85,6 +91,7 @@ class CaseRequestViewSet(mixins.ListModelMixin, GenericViewSet):
         if profile is None or not profile.is_verified:
             raise PermissionDenied("Your account must be verified before you can accept cases.")
         case.accept()
+        notifications.case_event(case, Notification.Kind.ACCEPTED, request.user)
         return Response(self.get_serializer(case).data)
 
     @action(detail=True, methods=["post"])
@@ -94,6 +101,7 @@ class CaseRequestViewSet(mixins.ListModelMixin, GenericViewSet):
         serializer = DeclineSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         case.decline(serializer.validated_data.get("reason", ""))
+        notifications.case_event(case, Notification.Kind.DECLINED, request.user)
         return Response(self.get_serializer(case).data)
 
     @action(detail=True, methods=["post"])
@@ -103,6 +111,7 @@ class CaseRequestViewSet(mixins.ListModelMixin, GenericViewSet):
             raise PermissionDenied("Only the client who sent this request can cancel it.")
         self._require_status(case, CaseRequest.Status.PENDING)
         case.cancel()
+        notifications.case_event(case, Notification.Kind.CANCELLED, request.user)
         return Response(self.get_serializer(case).data)
 
     @action(detail=True, methods=["post"])
@@ -110,6 +119,7 @@ class CaseRequestViewSet(mixins.ListModelMixin, GenericViewSet):
         case = self._as_lawyer(self.get_object())
         self._require_status(case, CaseRequest.Status.ACCEPTED)
         case.complete()
+        notifications.case_event(case, Notification.Kind.COMPLETED, request.user)
         return Response(self.get_serializer(case).data)
 
     def _as_lawyer(self, case):

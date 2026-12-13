@@ -21,6 +21,7 @@ class CaseRequestSerializer(serializers.ModelSerializer):
     client_rating = serializers.SerializerMethodField()
     messaging_open = serializers.BooleanField(read_only=True)
     my_review_submitted = serializers.SerializerMethodField()
+    unread_messages = serializers.SerializerMethodField()
 
     class Meta:
         model = CaseRequest
@@ -38,6 +39,7 @@ class CaseRequestSerializer(serializers.ModelSerializer):
             "messaging_open",
             "client_rating",
             "my_review_submitted",
+            "unread_messages",
             "created_at",
             "updated_at",
             "responded_at",
@@ -84,6 +86,15 @@ class CaseRequestSerializer(serializers.ModelSerializer):
             return None
         stats = obj.client.reviews_received.aggregate(avg=Avg("rating"), count=Count("id"))
         return {"average": round(stats["avg"], 2) if stats["avg"] else None, "count": stats["count"]}
+
+    def get_unread_messages(self, obj):
+        """Messages from the other person you have not read yet."""
+        if hasattr(obj, "unread_messages"):
+            return obj.unread_messages
+        request = self.context.get("request")
+        if not request:
+            return 0
+        return obj.messages.filter(read_at__isnull=True).exclude(sender=request.user).count()
 
     def get_my_review_submitted(self, obj):
         request = self.context.get("request")

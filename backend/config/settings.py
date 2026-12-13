@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "apps.bookings",
     "apps.messaging",
     "apps.reviews",
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [

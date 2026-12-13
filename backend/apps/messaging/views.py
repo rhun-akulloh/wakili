@@ -18,6 +18,8 @@ from rest_framework_simplejwt.tokens import AccessToken
 
 from apps.bookings.models import CaseRequest
 from apps.bookings.views import get_case_for_participant
+from apps.notifications import service as notifications
+from apps.notifications.models import Notification
 
 from .models import Message
 from .serializers import MessageSerializer, message_payload
@@ -51,7 +53,8 @@ class CaseMessageListCreateView(generics.ListCreateAPIView):
         case = self.get_case()
         if not case.messaging_open:
             raise PermissionDenied("You can only send messages on an accepted, active case.")
-        serializer.save(case=case, sender=self.request.user)
+        message = serializer.save(case=case, sender=self.request.user)
+        notifications.message_event(message)
 
 
 class MarkMessagesReadView(APIView):
@@ -64,6 +67,7 @@ class MarkMessagesReadView(APIView):
             .exclude(sender=request.user)
             .update(read_at=timezone.now())
         )
+        notifications.mark_read(request.user, case_id=case.pk, kind=Notification.Kind.MESSAGE)
         return Response({"marked_read": updated}, status=status.HTTP_200_OK)
 
 

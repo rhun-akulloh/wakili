@@ -461,3 +461,34 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 760px) {
   .featured-section { width: 100%; }
 }
+
+/* Notifications */
+.notif { position: relative; }
+.notif-button { position: relative; display: grid; width: 40px; height: 40px; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--navy); background: #fff; }
+.notif-dark .notif-button { border-color: rgba(255,255,255,.18); color: #fff; background: transparent; }
+.notif-badge { position: absolute; top: -4px; right: -4px; min-width: 19px; height: 19px; padding: 0 5px; border: 2px solid var(--paper); border-radius: 10px; color: #fff; background: var(--gold); font-size: 9px; font-weight: 700; line-height: 15px; text-align: center; }
+.notif-panel { position: absolute; z-index: 50; top: calc(100% + 10px); right: 0; width: min(380px, calc(100vw - 24px)); border: 1px solid var(--line); color: var(--ink); background: #fff; box-shadow: 0 18px 40px rgba(13,27,45,.16); text-align: left; }
+.notif-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.notif-head b { font-family: 'Newsreader', serif; font-size: 18px; font-weight: 500; }
+.notif-head .text-button { border: 0; color: var(--gold); background: none; font-size: 11px; }
+.notif-panel ul { max-height: 420px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.notif-item { display: grid; grid-template-columns: 42px 1fr 10px; gap: 12px; align-items: start; width: 100%; padding: 13px 16px; border: 0; border-bottom: 1px solid #efeae1; color: var(--ink); background: #fff; text-align: left; }
+.notif-item:hover { background: var(--ivory); }
+.notif-item.is-unread { background: #fbf6ec; }
+.notif-item.is-unread:hover { background: #f5ecdb; }
+.notif-copy { display: grid; gap: 3px; min-width: 0; }
+.notif-title { font-size: 12px; font-weight: 600; }
+.notif-preview { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.notif-time { color: #98a0a8; font-size: 10px; }
+.notif-dot { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--gold); }
+.notif-empty { padding: 28px 16px; color: var(--muted); text-align: center; }
+.bubble.is-target { outline: 2px solid var(--gold); outline-offset: 3px; animation: bubble-flash 2.4s ease-out; }
+@keyframes bubble-flash { 0%, 30% { box-shadow: 0 0 0 8px rgba(184,144,77,.28); } 100% { box-shadow: 0 2px 6px rgba(13,27,45,.04); } }
+.matter-title .unread, .message-row .unread { display: inline-grid; margin-left: 8px; }
+.chat-head .notif { margin-left: auto; }
+.chat-head .button + .notif { margin-left: 4px; }
+.site-header .notif { margin-left: 18px; }
+.dashboard-top-actions { display: flex; align-items: center; gap: 14px; }
+/* Keep the composer on screen: only the message list scrolls. */
+.chat { min-height: 0; overflow: hidden; }
+.chat-body { min-height: 0; }
