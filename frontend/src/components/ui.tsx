@@ -1,12 +1,15 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { mediaUrl } from '../lib/api'
+import { useAuth } from '../lib/auth'
 import { initials } from '../lib/format'
 import Icon from './Icon'
 
 export function Logo() {
+  // Signed-in users stay inside the app: the logo takes them to their dashboard.
+  const { user } = useAuth()
   return (
-    <Link className="logo" to="/" aria-label="Wakili home">
+    <Link className="logo" to={user ? '/dashboard' : '/'} aria-label={user ? 'Wakili dashboard' : 'Wakili home'}>
       <span className="logo-mark">W</span>
       <span>Wakili</span>
     </Link>

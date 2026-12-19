@@ -18,7 +18,7 @@ export default function Header({ dark = false }: { dark?: boolean }) {
         </button>
         <nav className={open ? 'nav-open' : ''} onClick={() => setOpen(false)}>
           <NavLink to="/lawyers">Find a lawyer</NavLink>
-          <Link to="/#how">How it works</Link>
+          {user ? <NavLink to="/how-it-works">How it works</NavLink> : <Link to="/#how">How it works</Link>}
           {user ? (
             <>
               <NavLink to="/dashboard">Dashboard</NavLink>
