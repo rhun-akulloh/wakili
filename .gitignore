@@ -5,6 +5,7 @@ venv/
 .env
 db.sqlite3
 media/
+private/
 staticfiles/
 .coverage
 htmlcov/

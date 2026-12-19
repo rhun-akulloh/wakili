@@ -7,7 +7,8 @@ import { useMessages } from '../lib/useMessages'
 import { useNotifications, useReloadOnNotification } from '../lib/notifications'
 import NotificationBell from '../components/NotificationBell'
 import { formatDate, formatTime, fullName, STATUS_LABEL } from '../lib/format'
-import type { Case, Message, Page, User } from '../lib/types'
+import type { Case, CaseDocument, DocumentItem, Message, MessageFile, Page, User } from '../lib/types'
+import { ACCEPT, fileKind, formatSize, getDocument, MAX_BYTES } from '../lib/documents'
 import Icon from '../components/Icon'
 import { Alert, Avatar, CountBadge, Verified } from '../components/ui'
 import { AppShell } from '../components/AppShell'
@@ -83,7 +84,7 @@ function shortTime(iso: string) {
 function ConversationRow({ c, me, lawyer, active }: { c: Case; me: number; lawyer: boolean; active: boolean }) {
   const other = lawyer ? c.client : c.lawyer
   const last = c.last_message
-  const preview = last ? `${last.sender === me ? 'You: ' : ''}${last.body}` : c.subject
+  const preview = last ? `${last.sender === me ? 'You: ' : ''}${last.body || '📎 File'}` : c.subject
   const unread = c.unread_messages > 0 && !active
   return (
     <Link to={`/messages/${c.id}`} className={`conversation ${active ? 'active' : ''} ${unread ? 'has-unread' : ''}`}>
@@ -145,10 +146,79 @@ function ContactPanel({ c, lawyer }: { c: Case; lawyer: boolean }) {
         <dt>Opened</dt>
         <dd>{formatDate(c.created_at)}</dd>
       </dl>
+      <CaseFiles caseId={c.id} />
       {!lawyer && d && (
         <Link className="button button-outline button-small" to={`/lawyers/${d.profile_id}`}>View full profile</Link>
       )}
     </aside>
+  )
+}
+
+const FILES_CHANGED = 'wakili:case-files-changed'
+
+/** Files either side has shared on this case. */
+function CaseFiles({ caseId }: { caseId: number }) {
+  const { data, reload } = useApi<CaseDocument[]>(`cases/${caseId}/documents/`)
+  useReloadOnNotification(reload)
+  // Your own file messages don't notify you, so the chat says when one was sent.
+  useEffect(() => {
+    window.addEventListener(FILES_CHANGED, reload)
+    return () => window.removeEventListener(FILES_CHANGED, reload)
+  }, [reload])
+  if (!data || data.length === 0) return null
+  return (
+    <div className="case-files">
+      <h4>Files on this case</h4>
+      {data.map((d) => (
+        <button key={d.id} className="case-file" onClick={() => getDocument(d.download_url, d.name)} title={`Download ${d.name}`}>
+          <Icon name="file" size={15} />
+          <span>{d.name}</span>
+          <small>{formatSize(d.size_bytes)}</small>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function FileCard({ file }: { file: MessageFile }) {
+  const [error, setError] = useState('')
+  if (!file.available || !file.download_url) {
+    return <div className="file-card unavailable"><Icon name="file" size={18} /><div><b>{file.name}</b><small>File no longer shared</small></div></div>
+  }
+  const url = file.download_url
+  return (
+    <div className="file-card">
+      <Icon name="file" size={18} />
+      <div>
+        <b>{file.name}</b>
+        <small>{error || `${fileKind(file.content_type)} · ${formatSize(file.size_bytes)}`}</small>
+      </div>
+      <button type="button" aria-label={`Download ${file.name}`} title="Download" onClick={() => getDocument(url, file.name).catch((e) => setError((e as Error).message))}>
+        <Icon name="download" size={16} />
+      </button>
+    </div>
+  )
+}
+
+type Attachment = { file: File } | { doc: DocumentItem }
+
+function DocumentPicker({ onPick, onClose }: { onPick: (d: DocumentItem) => void; onClose: () => void }) {
+  const { data } = useApi<DocumentItem[]>('documents/')
+  return (
+    <div className="doc-picker">
+      <div className="doc-picker-head">
+        <b>Choose from Documents</b>
+        <button type="button" className="icon-button" aria-label="Close" onClick={onClose}><Icon name="x" size={14} /></button>
+      </div>
+      {data?.length === 0 && <p className="muted">You have no documents yet.</p>}
+      {data?.map((d) => (
+        <button type="button" key={d.id} className="case-file" onClick={() => onPick(d)}>
+          <Icon name="file" size={15} />
+          <span>{d.name}</span>
+          <small>{formatSize(d.size_bytes)}</small>
+        </button>
+      ))}
+    </div>
   )
 }
 
@@ -294,6 +364,9 @@ function dayLabel(iso: string) {
   const yesterday = new Date(Date.now() - 864e5)
   if (d.toDateString() === today.toDateString()) return 'Today'
   if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
+  // Within the last week: the weekday, like WhatsApp. Older: the full date.
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()
+  if (d.getTime() >= startOfToday - 6 * 864e5) return d.toLocaleDateString('en-GB', { weekday: 'long' })
   return formatDate(iso)
 }
 
@@ -302,6 +375,10 @@ function Thread({ c, user }: { c: Case; user: User }) {
   const { messages, connected, send, markRead } = useMessages(c.id, true)
   const [draft, setDraft] = useState('')
   const [error, setError] = useState('')
+  const [attachment, setAttachment] = useState<Attachment | null>(null)
+  const [menu, setMenu] = useState<null | 'menu' | 'picker'>(null)
+  const [sending, setSending] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLDivElement>(null)
   // ?message=<id> (from a notification) opens the chat at that message.
   const [params] = useSearchParams()
@@ -341,16 +418,36 @@ function Thread({ c, user }: { c: Case; user: User }) {
   async function submit(e?: FormEvent) {
     e?.preventDefault()
     const text = draft.trim()
-    if (!text) return
+    if (!text && !attachment) return
+    if (sending) return
+    const sentAttachment = attachment
     setDraft('')
+    setAttachment(null)
     setError('')
+    setSending(Boolean(sentAttachment))
     try {
-      await send(text)
+      if (!sentAttachment) await send(text)
+      else if ('file' in sentAttachment) await send(text, sentAttachment.file)
+      else await send(text, { documentId: sentAttachment.doc.id })
+      if (sentAttachment) window.dispatchEvent(new Event(FILES_CHANGED))
     } catch (err) {
       setDraft(text)
+      setAttachment(sentAttachment)
       setError((err as Error).message)
+    } finally {
+      setSending(false)
     }
   }
+
+  function pickFile(file: File | undefined) {
+    setMenu(null)
+    if (!file) return
+    if (file.size > MAX_BYTES) return setError(`${file.name} is larger than 10 MB.`)
+    setError('')
+    setAttachment({ file })
+  }
+
+  const attachmentName = attachment ? ('file' in attachment ? attachment.file.name : attachment.doc.name) : ''
 
   const rows: (Message | string)[] = []
   const firstOfRun = new Set<number>()
@@ -384,7 +481,8 @@ function Thread({ c, user }: { c: Case; user: User }) {
             <div className="date-divider" key={r}>{r}</div>
           ) : (
             <div key={r.id} data-message={r.id} className={`bubble ${r.sender === user.id ? 'me' : 'them'} ${firstOfRun.has(r.id) ? 'first' : ''} ${highlight === r.id ? 'is-target' : ''}`}>
-              <p>{r.body}</p>
+              {r.document && <FileCard file={r.document} />}
+              {r.body && <p>{r.body}</p>}
               <span>{formatTime(r.created_at)}{r.sender === user.id && (r.read_at ? ' ✓✓' : ' ✓')}</span>
             </div>
           ),
@@ -392,7 +490,30 @@ function Thread({ c, user }: { c: Case; user: User }) {
         {error && <Alert>{error}</Alert>}
       </div>
       {open ? (
-        <form className="composer no-attach" onSubmit={submit}>
+        <form className="composer" onSubmit={submit}>
+          {attachment && (
+            <div className="attachment-chip">
+              <Icon name="paperclip" size={14} />
+              <span>{attachmentName}</span>
+              <button type="button" aria-label="Remove attachment" onClick={() => setAttachment(null)}><Icon name="x" size={13} /></button>
+            </div>
+          )}
+          {menu && (
+            <div className="attach-menu">
+              {menu === 'menu' ? (
+                <>
+                  <button type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /> Upload from device</button>
+                  <button type="button" onClick={() => setMenu('picker')}><Icon name="folder" size={15} /> Choose from Documents</button>
+                </>
+              ) : (
+                <DocumentPicker onClose={() => setMenu(null)} onPick={(d) => { setAttachment({ doc: d }); setMenu(null) }} />
+              )}
+            </div>
+          )}
+          <button type="button" className="attach-button" aria-label="Attach a file" title="Attach a file" onClick={() => setMenu(menu ? null : 'menu')}>
+            <Icon name="paperclip" size={19} />
+          </button>
+          <input ref={fileInput} type="file" accept={ACCEPT} hidden onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = '' }} />
           <textarea
             rows={1}
             value={draft}
@@ -403,10 +524,10 @@ function Thread({ c, user }: { c: Case; user: User }) {
                 submit()
               }
             }}
-            placeholder="Write a private message..."
+            placeholder={attachment ? 'Add a note (optional)' : 'Write a private message...'}
             aria-label="Message"
           />
-          <button className="send-button" aria-label="Send message" disabled={!draft.trim()}><Icon name="arrow" /></button>
+          <button className="send-button" aria-label="Send message" disabled={sending || (!draft.trim() && !attachment)}><Icon name="arrow" /></button>
         </form>
       ) : (
         <div className="composer-closed">This case is complete. Messages are kept for your records.</div>

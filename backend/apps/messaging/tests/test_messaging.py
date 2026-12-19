@@ -1,7 +1,7 @@
 import json
 
 from asgiref.sync import sync_to_async
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from rest_framework_simplejwt.tokens import AccessToken
 
@@ -68,7 +68,10 @@ class MessagingTests(TestCase):
 
 
 @override_settings(SSE_MAX_STREAM_SECONDS=0, SSE_POLL_INTERVAL_SECONDS=0)
-class MessageStreamTests(TestCase):
+class MessageStreamTests(TransactionTestCase):
+    # Streams read through their own pooled connection on Postgres, so test data must be committed.
+    serialized_rollback = True
+
     def setUp(self):
         self.client_user = make_client_user()
         self.lawyer = make_lawyer()

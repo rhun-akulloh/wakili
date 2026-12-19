@@ -8,6 +8,7 @@ import Search from './pages/Search'
 import LawyerProfile from './pages/LawyerProfile'
 import Dashboard from './pages/Dashboard'
 import Messages from './pages/Messages'
+import Documents from './pages/Documents'
 import ReviewForm from './pages/ReviewForm'
 import NotFound from './pages/NotFound'
 
@@ -27,6 +28,7 @@ export default function App() {
       <Route path="dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
       <Route path="messages" element={<RequireAuth><Messages /></RequireAuth>} />
       <Route path="messages/:id" element={<RequireAuth><Messages /></RequireAuth>} />
+      <Route path="documents" element={<RequireAuth><Documents /></RequireAuth>} />
       <Route path="cases/:id/review" element={<RequireAuth><ReviewForm /></RequireAuth>} />
       <Route path="*" element={<NotFound />} />
     </Routes>
