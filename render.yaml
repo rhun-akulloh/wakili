@@ -36,6 +36,15 @@ services:
         value: /var/data/media
       - key: DJANGO_SERVE_MEDIA
         value: "1"
+      # Uploaded documents: on the disk but outside the public media folder
+      - key: DJANGO_DOCUMENTS_ROOT
+        value: /var/data/private/documents
+      # HSTS: one week to start; raise to 31536000 (a year) once all is well on HTTPS
+      - key: DJANGO_HSTS_SECONDS
+        value: "604800"
+      # Shared database connections (Render basic-256mb allows about 100)
+      - key: DB_POOL_MAX_SIZE
+        value: "20"
       - key: PLAYWRIGHT_BROWSERS_PATH
         value: /opt/render/project/src/backend/.playwright
       - key: LSK_AUTO_CHECK
@@ -63,6 +72,17 @@ services:
     rootDir: frontend
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
+    headers:
+      # Browsers refuse plain HTTP for a week after a visit; raise to a year later
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=604800
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
     routes:
       - type: rewrite
         source: /*

@@ -2,15 +2,17 @@ import asyncio
 import json
 import time
 
-from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
+from django.db import transaction
+from django.shortcuts import get_object_or_404
 from rest_framework import generics, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
@@ -18,6 +20,9 @@ from rest_framework_simplejwt.tokens import AccessToken
 
 from apps.bookings.models import CaseRequest
 from apps.bookings.views import get_case_for_participant
+from apps.core.db import stream_query
+from apps.documents import services as documents
+from apps.documents.models import Document
 from apps.notifications import service as notifications
 from apps.notifications.models import Notification
 
@@ -25,11 +30,25 @@ from .models import Message
 from .serializers import MessageSerializer, message_payload
 
 
+def post_file_message(case, sender, document, body="", request=None):
+    """Send a stored document on a case as a chat message, sharing it with the other person."""
+    with transaction.atomic():
+        message = Message.objects.create(case=case, sender=sender, body=(body or "").strip()[:5000], document=document)
+        share, created = documents.share(document, case, sender, request=request, message=message)
+    notifications.message_event(message)
+    return message
+
+
 class CaseMessageListCreateView(generics.ListCreateAPIView):
-    """GET: messages on a case (?after=<message id> for only newer ones). POST: send a message."""
+    """GET: messages on a case (?after=<message id> for only newer ones).
+
+    POST: send a message. Text as JSON, or a file: multipart `file` (a new upload, saved in
+    the sender's "Sent in chat" folder) or JSON `document_id` (one of the sender's files).
+    """
 
     serializer_class = MessageSerializer
     pagination_class = None
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get_case(self):
         if not hasattr(self, "_case"):
@@ -40,7 +59,7 @@ class CaseMessageListCreateView(generics.ListCreateAPIView):
         case = self.get_case()
         if not case.messages_visible:
             raise PermissionDenied("Messages are available once the lawyer accepts the request.")
-        qs = case.messages.all()
+        qs = case.messages.select_related("document")
         after = self.request.query_params.get("after")
         if after:
             try:
@@ -53,8 +72,22 @@ class CaseMessageListCreateView(generics.ListCreateAPIView):
         case = self.get_case()
         if not case.messaging_open:
             raise PermissionDenied("You can only send messages on an accepted, active case.")
-        message = serializer.save(case=case, sender=self.request.user)
-        notifications.message_event(message)
+        user = self.request.user
+        upload = self.request.FILES.get("file")
+        document_id = serializer.validated_data.pop("document_id", None)
+        if upload is not None:
+            folder = documents.folder_of_type(user, documents.SENT_IN_CHAT)
+            try:
+                document = documents.create_document(user, upload, folder, request=self.request)
+            except documents.QuotaExceeded:
+                raise ValidationError({"file": ["Your storage is full. Delete some files first."]})
+        elif document_id:
+            document = get_object_or_404(Document, pk=document_id, owner=user, deleted_at__isnull=True)
+        else:
+            message = serializer.save(case=case, sender=user)
+            notifications.message_event(message)
+            return
+        serializer.instance = post_file_message(case, user, document, serializer.validated_data.get("body", ""), self.request)
 
 
 class MarkMessagesReadView(APIView):
@@ -86,7 +119,7 @@ def _get_token(request):
     return request.GET.get("token")
 
 
-@sync_to_async
+@stream_query
 def _authorize(raw_token, case_pk):
     """Return (case, user) if the token is valid and its user is on the case."""
     try:
@@ -101,12 +134,12 @@ def _authorize(raw_token, case_pk):
     return case, user
 
 
-@sync_to_async
+@stream_query
 def _fetch_new(case_id, last_id):
-    return [message_payload(m) for m in Message.objects.filter(case_id=case_id, id__gt=last_id).order_by("id")[:100]]
+    return [message_payload(m) for m in Message.objects.filter(case_id=case_id, id__gt=last_id).select_related("document").order_by("id")[:100]]
 
 
-@sync_to_async
+@stream_query
 def _case_status(case_id):
     return CaseRequest.objects.filter(pk=case_id).values_list("status", flat=True).first()
 

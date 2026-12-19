@@ -2,7 +2,6 @@ import asyncio
 import json
 import time
 
-from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
@@ -12,6 +11,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import AccessToken
 
+from apps.core.db import stream_query
 from apps.messaging.views import _get_token
 
 from . import service
@@ -51,7 +51,7 @@ class MarkNotificationsReadView(APIView):
 # `unread` event whenever the unread count changes (including reads in another tab).
 
 
-@sync_to_async
+@stream_query
 def _user_for(raw_token):
     try:
         token = AccessToken(raw_token)
@@ -60,12 +60,12 @@ def _user_for(raw_token):
     return get_user_model().objects.filter(pk=token.get("user_id"), is_active=True).first()
 
 
-@sync_to_async
+@stream_query
 def _latest_id(user_id):
     return Notification.objects.filter(recipient_id=user_id).values_list("id", flat=True).first() or 0
 
 
-@sync_to_async
+@stream_query
 def _poll(user_id, last_id):
     new = list(
         Notification.objects.filter(recipient_id=user_id, id__gt=last_id).select_related("actor").order_by("id")[:50]

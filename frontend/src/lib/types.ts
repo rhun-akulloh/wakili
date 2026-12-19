@@ -111,11 +111,21 @@ export interface Case {
   completed_at: string | null
 }
 
+export interface MessageFile {
+  id: number
+  name: string
+  content_type: string
+  size_bytes: number
+  download_url: string | null
+  available: boolean
+}
+
 export interface Message {
   id: number
   case: number
   sender: number
   body: string
+  document: MessageFile | null
   created_at: string
   read_at: string | null
 }
@@ -158,4 +168,81 @@ export interface Notification {
   actor: { id: number; first_name: string; last_name: string; photo: string | null } | null
   created_at: string
   read_at: string | null
+}
+
+export interface FolderType {
+  id: number
+  slug: string
+  name: string
+  description: string
+  icon: string
+  is_system: boolean
+}
+
+export interface Folder {
+  id: number
+  name: string
+  folder_type: FolderType | null
+  is_custom: boolean
+  parent_id: number | null
+  case_id: number | null
+  document_count: number
+  hidden: boolean
+  children: Folder[]
+}
+
+export interface DocumentShareInfo {
+  id: number
+  case_id: number
+  case_subject: string
+  shared_with: { id: number; first_name: string; last_name: string }
+  created_at: string
+}
+
+export interface DocumentItem {
+  id: number
+  name: string
+  folder_id: number
+  content_type: string
+  size_bytes: number
+  is_owner: boolean
+  shared_with: DocumentShareInfo[]
+  download_url: string
+  created_at: string
+}
+
+export interface SharedFile {
+  id: number
+  name: string
+  content_type: string
+  size_bytes: number
+  shared_at: string
+  is_new: boolean
+  download_url: string
+}
+
+/** Files one person shared with me, grouped by case. Only the limited details the chat panel shows. */
+export interface SharedGroup {
+  person: PublicUser
+  details: {
+    is_verified?: boolean
+    specialities?: string[]
+    county?: string
+    town?: string
+    profile_id?: number
+    rating?: { average: number | null; count: number }
+  }
+  new_count: number
+  cases: { id: number; subject: string; documents: SharedFile[] }[]
+}
+
+export interface CaseDocument {
+  id: number
+  name: string
+  content_type: string
+  size_bytes: number
+  shared_by: { id: number; first_name: string; last_name: string }
+  is_owner: boolean
+  download_url: string
+  created_at: string
 }

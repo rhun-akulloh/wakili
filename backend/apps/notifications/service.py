@@ -66,7 +66,7 @@ def message_event(message):
             message=first,
             count=count,
             title=f"{name} sent you a message" if count == 1 else f"{name} sent you {count} messages",
-            preview=message.body,
+            preview=message.body or (f"Sent a file: {message.document.name}" if message.document_id else ""),
         )
     return n
 

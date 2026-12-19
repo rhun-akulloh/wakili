@@ -29,6 +29,7 @@ function Sidebar() {
       active: pathname.startsWith('/messages'),
       badge: unreadChats,
     },
+    { to: '/documents', label: 'Documents', icon: 'folder', active: pathname.startsWith('/documents') },
     { to: '/dashboard?tab=profile', label: 'Profile', icon: 'user', active: tab === 'profile' },
     { to: '/lawyers', label: 'Find an advocate', icon: 'search', active: pathname.startsWith('/lawyers') },
   ]

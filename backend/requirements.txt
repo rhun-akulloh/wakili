@@ -12,4 +12,4 @@ python-dotenv==1.2.4
 # Headless browser for the LSK register check; after installing run: playwright install chromium
 playwright==1.65.3
 # PostgreSQL driver, needed when DATABASE_URL points at Postgres
-psycopg[binary]>=3.2
+psycopg[binary,pool]>=3.2

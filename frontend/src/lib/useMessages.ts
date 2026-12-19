@@ -57,9 +57,18 @@ export function useMessages(caseId: number, enabled: boolean) {
     }
   }, [caseId, enabled, add])
 
+  /** Send text, optionally with a new file from the device or one already in Documents. */
   const send = useCallback(
-    async (body: string) => {
-      const m = await api<Message>(`cases/${caseId}/messages/`, { method: 'POST', body: { body } })
+    async (body: string, attachment?: File | { documentId: number }) => {
+      let payload: Record<string, unknown> | FormData = { body }
+      if (attachment instanceof File) {
+        payload = new FormData()
+        payload.append('body', body)
+        payload.append('file', attachment)
+      } else if (attachment) {
+        payload = { body, document_id: attachment.documentId }
+      }
+      const m = await api<Message>(`cases/${caseId}/messages/`, { method: 'POST', body: payload })
       add([m])
     },
     [caseId, add],

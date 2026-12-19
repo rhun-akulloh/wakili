@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "apps.messaging",
     "apps.reviews",
     "apps.notifications",
+    "apps.documents",
 ]
 
 MIDDLEWARE = [
@@ -103,6 +104,16 @@ DATABASES = {
         conn_max_age=int(os.environ.get("DB_CONN_MAX_AGE") or "0"),
     )
 }
+# Postgres: share a small pool of connections across all requests and live streams,
+# instead of opening one per request. Keep DB_POOL_MAX_SIZE well under the database's
+# connection limit (Render basic-256mb allows about 100).
+if DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql" and env_bool("DB_POOL", True):
+    DATABASES["default"]["CONN_MAX_AGE"] = 0  # pooling replaces persistent connections
+    DATABASES["default"].setdefault("OPTIONS", {})["pool"] = {
+        "min_size": int(os.environ.get("DB_POOL_MIN_SIZE", "2")),
+        "max_size": int(os.environ.get("DB_POOL_MAX_SIZE", "20")),
+        "timeout": float(os.environ.get("DB_POOL_TIMEOUT", "20")),
+    }
 
 AUTH_USER_MODEL = "accounts.User"
 
@@ -162,6 +173,15 @@ OTP_MAX_RESENDS = int(os.environ.get("OTP_MAX_RESENDS", "3"))
 # --- Uploads ---------------------------------------------------------------
 MAX_PHOTO_UPLOAD_BYTES = int(os.environ.get("MAX_PHOTO_UPLOAD_BYTES", str(5 * 1024 * 1024)))
 
+# --- Documents ---------------------------------------------------------------
+# Kept outside MEDIA_ROOT so they are never served as public files.
+DOCUMENTS_ROOT = Path(os.environ.get("DJANGO_DOCUMENTS_ROOT", BASE_DIR / "private" / "documents"))
+DOCUMENT_MAX_BYTES = int(os.environ.get("DOCUMENT_MAX_BYTES", str(10 * 1024 * 1024)))
+DOCUMENT_QUOTA_BYTES = int(os.environ.get("DOCUMENT_QUOTA_BYTES", str(200 * 1024 * 1024)))
+DOCUMENT_PURGE_DAYS = int(os.environ.get("DOCUMENT_PURGE_DAYS", "30"))
+# Uploads are read in memory up to this size, so a 10 MB file is never cut short.
+DATA_UPLOAD_MAX_MEMORY_SIZE = DOCUMENT_MAX_BYTES + 1024 * 1024
+
 # --- LSK register check ----------------------------------------------------
 # When a lawyer requests verification, a background worker looks their admission number up on
 # the public LSK search page with a headless browser (needs `playwright install chromium`).
@@ -198,6 +218,7 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 20,
     "DEFAULT_THROTTLE_RATES": {
         "auth": os.environ.get("AUTH_THROTTLE_RATE", "20/min"),
+        "document_upload": os.environ.get("DOCUMENT_UPLOAD_RATE", "30/hour"),
     },
 }
 
@@ -241,4 +262,9 @@ if not DEBUG:
     SECURE_REDIRECT_EXEMPT = [r"^api/health/$"]  # host health checks use plain HTTP
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "0"))
+    # HSTS: browsers that have visited once refuse plain HTTP for this long. Start at one
+    # week; once everything is confirmed on HTTPS, raise DJANGO_HSTS_SECONDS to 31536000
+    # (a year). Lowering it later only takes effect as browsers revisit, so raise it slowly.
+    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "604800"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("DJANGO_HSTS_INCLUDE_SUBDOMAINS", False)
+    SECURE_HSTS_PRELOAD = env_bool("DJANGO_HSTS_PRELOAD", False)
