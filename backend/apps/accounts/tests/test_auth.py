@@ -1,4 +1,6 @@
 from datetime import timedelta
+from smtplib import SMTPAuthenticationError
+from unittest import mock
 
 from django.core import mail
 from django.core.cache import cache
@@ -8,6 +10,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.models import OTPChallenge, User
+from apps.lawyers.models import LawyerProfile
 from apps.core.testing import PASSWORD, last_otp_code, make_client_user
 
 
@@ -48,8 +51,45 @@ class AuthFlowTests(TestCase):
 
     def test_register_duplicate_email_rejected(self):
         self.register()
+        User.objects.filter(email="new.user@example.com").update(email_verified=True)
         res = self.register(email="new.user@example.com")
         self.assertEqual(res.status_code, 400)
+
+    def test_register_again_replaces_unfinished_signup(self):
+        self.register(role="lawyer")
+        res = self.register(email="new.user@example.com", first_name="Akinyi", role="client")
+        self.assertEqual(res.status_code, 201, res.data)
+        user = User.objects.get(email="new.user@example.com")
+        self.assertEqual(user.first_name, "Akinyi")
+        self.assertEqual(user.role, "client")
+        self.assertFalse(LawyerProfile.objects.exists())
+
+    def test_register_does_not_replace_signed_in_account(self):
+        self.register()
+        User.objects.filter(email="new.user@example.com").update(last_login=timezone.now())
+        res = self.register(email="new.user@example.com")
+        self.assertEqual(res.status_code, 400)
+
+    def test_register_when_email_fails_keeps_no_account(self):
+        with mock.patch("apps.core.email.send_mail", side_effect=SMTPAuthenticationError(535, b"bad login")):
+            with self.assertLogs("apps.core.email", level="ERROR"):
+                res = self.register(role="lawyer")
+        self.assertEqual(res.status_code, 503)
+        self.assertIn("could not send", res.data["detail"])
+        self.assertFalse(User.objects.filter(email="new.user@example.com").exists())
+        # Once email works again the same address can sign up.
+        res = self.register(role="lawyer")
+        self.assertEqual(res.status_code, 201, res.data)
+
+    def test_login_when_email_fails(self):
+        make_client_user(email="old@example.com")
+        with mock.patch("apps.core.email.send_mail", side_effect=OSError("network unreachable")):
+            with self.assertLogs("apps.core.email", level="ERROR"):
+                res = self.api.post(
+                    reverse("login"), {"email": "old@example.com", "password": PASSWORD}, format="json"
+                )
+        self.assertEqual(res.status_code, 503)
+        self.assertFalse(OTPChallenge.objects.exists())
 
     def test_register_weak_password_rejected(self):
         res = self.register(password="123")

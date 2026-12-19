@@ -118,6 +118,7 @@ def run_check(profile):
     try:
         result, note = evaluate(profile)
     except lsk_register.LookupFailed as exc:
+        log.warning("LSK check for profile %s could not run: %s", profile.pk, exc)
         result, note = Check.ERROR, str(exc)
     except Exception:  # never let a scraper bug reject or block anyone
         log.exception("LSK check crashed for profile %s", profile.pk)
