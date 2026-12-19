@@ -22,6 +22,8 @@ class CaseRequestSerializer(serializers.ModelSerializer):
     messaging_open = serializers.BooleanField(read_only=True)
     my_review_submitted = serializers.SerializerMethodField()
     unread_messages = serializers.SerializerMethodField()
+    lawyer_details = serializers.SerializerMethodField()
+    last_message = serializers.SerializerMethodField()
 
     class Meta:
         model = CaseRequest
@@ -40,6 +42,8 @@ class CaseRequestSerializer(serializers.ModelSerializer):
             "client_rating",
             "my_review_submitted",
             "unread_messages",
+            "lawyer_details",
+            "last_message",
             "created_at",
             "updated_at",
             "responded_at",
@@ -86,6 +90,34 @@ class CaseRequestSerializer(serializers.ModelSerializer):
             return None
         stats = obj.client.reviews_received.aggregate(avg=Avg("rating"), count=Count("id"))
         return {"average": round(stats["avg"], 2) if stats["avg"] else None, "count": stats["count"]}
+
+    def get_lawyer_details(self, obj):
+        """Public facts about the advocate on this case, for the details panel next to the chat.
+
+        Only what search already shows to signed-in users; no contact details.
+        """
+        profile = getattr(obj.lawyer, "lawyer_profile", None)
+        if profile is None:
+            return None
+        return {
+            "profile_id": profile.pk,
+            "is_verified": profile.is_verified,
+            "specialities": [f.name for f in profile.specialities.all()],
+            "county": profile.county,
+            "town": profile.town,
+            "admission_year": profile.admission_year,
+        }
+
+    def get_last_message(self, obj):
+        """The newest message on the case, for the inbox preview. None before anyone writes."""
+        if hasattr(obj, "last_message_at"):
+            if obj.last_message_at is None:
+                return None
+            return {"body": obj.last_message_body[:140], "sender": obj.last_message_sender, "created_at": obj.last_message_at}
+        message = obj.messages.order_by("-id").first()
+        if message is None:
+            return None
+        return {"body": message.body[:140], "sender": message.sender_id, "created_at": message.created_at}
 
     def get_unread_messages(self, obj):
         """Messages from the other person you have not read yet."""

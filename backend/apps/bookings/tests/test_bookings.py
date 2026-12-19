@@ -26,6 +26,28 @@ class BookingTests(TestCase):
         self.assertEqual(res.data["lawyer"]["id"], self.lawyer.user.id)
         self.assertFalse(res.data["messaging_open"])
 
+    def test_case_shows_advocate_details_without_contacts(self):
+        case_id = self.create_request().data["id"]
+        details = self.c.get(reverse("case-detail", args=[case_id])).data["lawyer_details"]
+        self.assertEqual(details["profile_id"], self.lawyer.id)
+        self.assertTrue(details["is_verified"])
+        self.assertEqual(details["county"], "Nairobi")
+        for hidden in ("email", "phone_number", "office_address", "lsk_number"):
+            self.assertNotIn(hidden, details)
+
+    def test_inbox_shows_last_message_newest_first(self):
+        from apps.messaging.models import Message
+
+        older = CaseRequest.objects.create(client=self.client_user, lawyer=self.lawyer.user, subject="Old", description="d", status="accepted")
+        other = make_lawyer("second@example.com")
+        newer = CaseRequest.objects.create(client=self.client_user, lawyer=other.user, subject="New", description="d", status="accepted")
+        Message.objects.create(case=newer, sender=other.user, body="First hello")
+        Message.objects.create(case=older, sender=self.lawyer.user, body="Latest note")
+        results = self.c.get(reverse("case-list"), {"ordering": "recent"}).data["results"]
+        self.assertEqual([r["id"] for r in results], [older.id, newer.id])
+        self.assertEqual(results[0]["last_message"]["body"], "Latest note")
+        self.assertEqual(results[0]["last_message"]["sender"], self.lawyer.user.id)
+
     def test_lawyer_cannot_create_request(self):
         other = make_lawyer("other@example.com")
         self.assertEqual(self.create_request(api=self.l, profile=other).status_code, 403)

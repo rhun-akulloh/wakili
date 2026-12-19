@@ -9,27 +9,31 @@ import NotificationBell from '../components/NotificationBell'
 import { formatDate, formatTime, fullName, STATUS_LABEL } from '../lib/format'
 import type { Case, Message, Page, User } from '../lib/types'
 import Icon from '../components/Icon'
-import { Alert, Avatar, Verified } from '../components/ui'
+import { Alert, Avatar, CountBadge, Verified } from '../components/ui'
 import { AppShell } from '../components/AppShell'
 
 export default function Messages() {
   const { id } = useParams()
   const { user } = useAuth()
-  const { data: c, error, setData, reload } = useApi<Case>(`cases/${id}/`)
-  const { data: all, reload: reloadAll } = useApi<Page<Case>>('cases/')
+  const { data: c, error, setData, reload } = useApi<Case>(id ? `cases/${id}/` : null)
+  const { data: all, reload: reloadAll } = useApi<Page<Case>>('cases/?ordering=recent')
   const { items, latest, markRead } = useNotifications()
   useReloadOnNotification(reloadAll)
 
   // A request was accepted, declined, cancelled or completed while this case is open: show it.
   useEffect(() => {
-    if (latest && latest.case === Number(id) && latest.kind !== 'message') reload()
+    if (id && latest && latest.case === Number(id) && latest.kind !== 'message') reload()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [latest])
 
-  // Opening a case clears its notifications.
+  // Opening a case clears its notifications and its unread count in the list.
   useEffect(() => {
-    if (items.some((n) => n.case === Number(id) && !n.read_at)) markRead({ case: Number(id) })
+    if (id && items.some((n) => n.case === Number(id) && !n.read_at)) markRead({ case: Number(id) })
   }, [id, items, markRead])
+  useEffect(() => {
+    if (id) reloadAll()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
 
   if (!user) return null
 
@@ -38,33 +42,113 @@ export default function Messages() {
 
   return (
     <AppShell bare>
-      <div className="message-shell">
+      <div className={`message-shell ${id ? 'has-chat' : ''}`}>
         <aside className="conversations">
           <h2>Messages</h2>
-          {convos.length === 0 && <p className="no-convos">No conversations yet.</p>}
-          {convos.map((x) => {
-            const other = lawyer ? x.client : x.lawyer
-            return (
-              <Link key={x.id} to={`/messages/${x.id}`} className={`conversation ${x.id === Number(id) ? 'active' : ''}`}>
-                <Avatar person={other} />
-                <div>
-                  <b>{fullName(other)}</b>
-                  <p>{x.subject}</p>
-                </div>
-                {x.unread_messages > 0 && x.id !== Number(id) && <span title="Unread messages">{x.unread_messages}</span>}
-              </Link>
-            )
-          })}
+          {all && convos.length === 0 && (
+            <p className="no-convos">Conversations open once {lawyer ? 'you accept a request' : 'an advocate accepts your request'}.</p>
+          )}
+          {convos.map((x) => (
+            <ConversationRow key={x.id} c={x} me={user.id} lawyer={lawyer} active={x.id === Number(id)} />
+          ))}
         </aside>
-        {error ? (
+        {!id ? (
+          <main className="chat chat-empty">
+            <div>
+              <Icon name="message" size={28} />
+              <h3>Your conversations</h3>
+              <p>Pick a person on the left to open your chat with them.</p>
+            </div>
+          </main>
+        ) : error ? (
           <main className="chat"><div className="loading">{error}</div></main>
         ) : !c ? (
           <main className="chat"><div className="loading">Loading…</div></main>
         ) : (
-          <CaseChat key={c.id} c={c} user={user} onChange={setData} />
+          <>
+            <CaseChat key={c.id} c={c} user={user} onChange={setData} />
+            <ContactPanel c={c} lawyer={lawyer} />
+          </>
         )}
       </div>
     </AppShell>
+  )
+}
+
+function shortTime(iso: string) {
+  const d = new Date(iso)
+  return d.toDateString() === new Date().toDateString() ? formatTime(iso) : dayLabel(iso)
+}
+
+function ConversationRow({ c, me, lawyer, active }: { c: Case; me: number; lawyer: boolean; active: boolean }) {
+  const other = lawyer ? c.client : c.lawyer
+  const last = c.last_message
+  const preview = last ? `${last.sender === me ? 'You: ' : ''}${last.body}` : c.subject
+  const unread = c.unread_messages > 0 && !active
+  return (
+    <Link to={`/messages/${c.id}`} className={`conversation ${active ? 'active' : ''} ${unread ? 'has-unread' : ''}`}>
+      <Avatar person={other} />
+      <div>
+        <div className="conversation-top">
+          <b>{fullName(other)}</b>
+          <time>{shortTime(last?.created_at ?? c.updated_at)}</time>
+        </div>
+        <div className="conversation-bottom">
+          <p>{preview}</p>
+          {unread && <CountBadge count={c.unread_messages} />}
+        </div>
+      </div>
+    </Link>
+  )
+}
+
+/** Who you are talking to, and what the case is about. */
+function ContactPanel({ c, lawyer }: { c: Case; lawyer: boolean }) {
+  const other = lawyer ? c.client : c.lawyer
+  const d = c.lawyer_details
+  const place = d && ([d.town, d.county].filter(Boolean).join(', ') || 'Kenya')
+  return (
+    <aside className="contact-panel">
+      <Avatar person={other} className="contact-avatar contact-avatar-large" />
+      <h3>{fullName(other)}</h3>
+      <p className="muted">{lawyer ? 'Client' : 'Advocate of the High Court of Kenya'}</p>
+      {!lawyer && d?.is_verified && <Verified />}
+      {!lawyer && d && (
+        <dl>
+          {d.specialities.length > 0 && (
+            <>
+              <dt>Specialities</dt>
+              <dd>{d.specialities.join(', ')}</dd>
+            </>
+          )}
+          <dt>Location</dt>
+          <dd>{place}</dd>
+          {d.admission_year && (
+            <>
+              <dt>Admitted to the bar</dt>
+              <dd>{d.admission_year}</dd>
+            </>
+          )}
+        </dl>
+      )}
+      {lawyer && c.client_rating && c.client_rating.count > 0 && (
+        <dl>
+          <dt>Rating from other advocates</dt>
+          <dd>{c.client_rating.average?.toFixed(1)} from {c.client_rating.count} review{c.client_rating.count === 1 ? '' : 's'}</dd>
+        </dl>
+      )}
+      <dl>
+        <dt>Case</dt>
+        <dd>{c.subject}</dd>
+        <dt>Status</dt>
+        <dd>{STATUS_LABEL[c.status]}{c.status_note ? ` · ${c.status_note}` : ''}</dd>
+        <dt>Opened</dt>
+        <dd>{formatDate(c.created_at)}</dd>
+      </dl>
+      {!lawyer && d && (
+        <Link className="button button-outline button-small" to={`/lawyers/${d.profile_id}`}>View full profile</Link>
+      )}
+    </aside>
   )
 }
 
@@ -269,10 +353,17 @@ function Thread({ c, user }: { c: Case; user: User }) {
   }
 
   const rows: (Message | string)[] = []
+  const firstOfRun = new Set<number>()
   let lastDay = ''
+  let lastSender: number | null = null
   for (const m of messages) {
     const day = dayLabel(m.created_at)
-    if (day !== lastDay) rows.push((lastDay = day))
+    if (day !== lastDay) {
+      rows.push((lastDay = day))
+      lastSender = null
+    }
+    if (m.sender !== lastSender) firstOfRun.add(m.id)
+    lastSender = m.sender
     rows.push(m)
   }
 
@@ -292,9 +383,9 @@ function Thread({ c, user }: { c: Case; user: User }) {
           typeof r === 'string' ? (
             <div className="date-divider" key={r}>{r}</div>
           ) : (
-            <div key={r.id} data-message={r.id} className={`bubble ${r.sender === user.id ? 'me' : 'them'} ${highlight === r.id ? 'is-target' : ''}`}>
-              <p style={{ whiteSpace: 'pre-line' }}>{r.body}</p>
-              <span>{formatTime(r.created_at)}{r.sender === user.id && r.read_at ? ' · Read' : ''}</span>
+            <div key={r.id} data-message={r.id} className={`bubble ${r.sender === user.id ? 'me' : 'them'} ${firstOfRun.has(r.id) ? 'first' : ''} ${highlight === r.id ? 'is-target' : ''}`}>
+              <p>{r.body}</p>
+              <span>{formatTime(r.created_at)}{r.sender === user.id && (r.read_at ? ' ✓✓' : ' ✓')}</span>
             </div>
           ),
         )}

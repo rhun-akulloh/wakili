@@ -16,6 +16,16 @@ export function Logo() {
   )
 }
 
+/** A red unread count, like a phone's notification badge. Hidden at 0, "9+" above 9. */
+export function CountBadge({ count, className = '' }: { count: number; className?: string }) {
+  if (count <= 0) return null
+  return (
+    <span className={`count-badge ${className}`} aria-label={`${count} unread`}>
+      {count > 9 ? '9+' : count}
+    </span>
+  )
+}
+
 export function Verified() {
   return (
     <span className="verified">

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import NotificationBell from '../components/NotificationBell'
 import { AppShell } from '../components/AppShell'
 import { useReloadOnNotification } from '../lib/notifications'
@@ -9,15 +9,16 @@ import { useApi, useCounties, useLegalFields } from '../lib/hooks'
 import { formatDate, fullName, STATUS_LABEL } from '../lib/format'
 import type { Case, OwnLawyerProfile, Page, User } from '../lib/types'
 import Icon from '../components/Icon'
-import { Alert, Avatar, FieldError, Photo } from '../components/ui'
+import { Alert, FieldError, Photo } from '../components/ui'
 import LskNumberField, { YearSelect } from '../components/LskNumberField'
 
-type Tab = 'requests' | 'cases' | 'messages' | 'profile'
+type Tab = 'requests' | 'cases' | 'profile'
 
 export default function Dashboard() {
   const { user } = useAuth()
   const [params, setParams] = useSearchParams()
   if (!user) return null
+  if (params.get('tab') === 'messages') return <Navigate to="/messages" replace />
   const lawyer = user.role === 'lawyer'
   const tab = (params.get('tab') as Tab) || 'requests'
   const setTab = (t: Tab) => setParams(t === 'requests' ? {} : { tab: t })
@@ -44,8 +45,6 @@ export default function Dashboard() {
       <Stats lawyer={lawyer} />
       {tab === 'profile' ? (
         <ProfileTab user={user} />
-      ) : tab === 'messages' ? (
-        <MessagesTab lawyer={lawyer} />
       ) : (
         <MattersTab lawyer={lawyer} cases={tab === 'cases'} />
       )}
@@ -217,42 +216,6 @@ function MattersTab({ lawyer, cases }: { lawyer: boolean; cases: boolean }) {
           <b>Your matters stay private</b>
           <p>Only you and the person assigned to your case can see case details and messages.</p>
         </div>
-      </div>
-    </>
-  )
-}
-
-function MessagesTab({ lawyer }: { lawyer: boolean }) {
-  const { data, loading, reload } = useApi<Page<Case>>('cases/')
-  useReloadOnNotification(reload)
-  const navigate = useNavigate()
-  const list = data?.results.filter((c) => c.status === 'accepted' || c.status === 'completed') ?? []
-  return (
-    <>
-      <div className="dash-section-head">
-        <div>
-          <span className="eyebrow gold">Private conversations</span>
-          <h2>Messages</h2>
-        </div>
-      </div>
-      <div className="matter-list">
-        {!loading && list.length === 0 && <div className="empty">Conversations open once {lawyer ? 'you accept a request' : 'an advocate accepts your request'}.</div>}
-        {list.map((c) => {
-          const other = lawyer ? c.client : c.lawyer
-          return (
-            <div className="message-preview" key={c.id} onClick={() => navigate(`/messages/${c.id}`)}>
-              <Avatar person={other} />
-              <div>
-                <div className="message-row">
-                  <h3>{fullName(other)}{c.unread_messages > 0 && <span className="unread" title="Unread messages">{c.unread_messages}</span>}</h3>
-                  <span>{formatDate(c.updated_at)}</span>
-                </div>
-                <p>{c.subject} · {STATUS_LABEL[c.status]}</p>
-              </div>
-              <Icon name="chevron" size={16} />
-            </div>
-          )
-        })}
       </div>
     </>
   )

@@ -258,12 +258,8 @@ textarea { min-height: 100px; resize: vertical; }
 .chat-head p { margin: 3px 0 0; color: var(--muted); font-size: 9px; }
 .chat-head .button { margin-left: auto; }
 .case-privacy { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px; color: #75613c; background: #f4ead7; font-size: 9px; }
-.chat-body { display: flex; overflow: auto; flex-direction: column; padding: 30px max(30px, 8vw); background: #f7f4ee; }
+.chat-body { display: flex; overflow: auto; flex-direction: column; padding: 18px 16px; background: #f7f4ee; }
 .date-divider { align-self: center; margin-bottom: 24px; color: var(--muted); font-size: 9px; }
-.bubble { max-width: 570px; margin-bottom: 12px; padding: 13px 16px 8px; background: #fff; box-shadow: 0 2px 6px rgba(13,27,45,.04); }
-.bubble.me { align-self: flex-end; color: #fff; background: var(--navy); }
-.bubble p { margin: 0; font-size: 12px; line-height: 1.6; }
-.bubble span { display: block; margin-top: 5px; color: #929ba6; font-size: 8px; text-align: right; }
 .composer { display: grid; grid-template-columns: 38px 1fr 44px; gap: 8px; border-top: 1px solid var(--line); padding: 18px 28px; background: #fff; }
 .composer > button { border: 0; background: none; font-size: 24px; }
 .composer input { border-color: var(--line); background: #f8f6f1; }
@@ -337,10 +333,6 @@ textarea { min-height: 100px; resize: vertical; }
   .dashboard-main { width: calc(100% - 32px); }
   .matter-card { grid-template-columns: 42px 1fr; }
   .matter-actions { grid-column: 2; }
-  .message-shell { grid-template-columns: 82px 1fr; }
-  .conversations { padding: 20px 10px; }
-  .conversations .logo, .conversations h2, .back-dashboard, .conversation > div:nth-child(2), .conversation > span { display: none; }
-  .conversation { grid-template-columns: 1fr; place-items: center; padding: 10px; }
   .profile-editor { grid-template-columns: 1fr; }
   .edit-photo img { width: 160px; }
   .edit-photo button { width: 160px; display: block; }
@@ -367,11 +359,8 @@ textarea { min-height: 100px; resize: vertical; }
   .matter-card { grid-template-columns: 1fr; }
   .matter-icon { display: none; }
   .matter-actions { grid-column: 1; }
-  .message-shell { grid-template-columns: 1fr; }
-  .conversations { display: none; }
   .chat-head { padding: 14px; }
   .chat-head .button { padding-inline: 9px; }
-  .chat-body { padding: 20px 15px; }
   .composer { padding: 12px; }
   .review-form-card, .auth-card { padding: 24px; }
 }
@@ -504,3 +493,53 @@ a { color: inherit; text-decoration: none; }
 .app-page .conversation { color: var(--ink); }
 .app-page .conversation.active { color: var(--ink); background: #ebe4d6; }
 .app-page .conversation p, .app-page .no-convos { color: var(--muted); }
+
+/* Chat bubbles: sent on the right, received on the left, close to the edges, grouped by sender. */
+.bubble { position: relative; align-self: flex-start; max-width: min(75%, 560px); margin: 2px 0; border-radius: 10px; padding: 6px 9px 5px 11px; color: var(--ink); background: #fff; box-shadow: 0 1px 1px rgba(13,27,45,.08); }
+.bubble.me { align-self: flex-end; color: #fff; background: var(--navy); }
+.bubble.first { margin-top: 10px; }
+.bubble.them.first { border-top-left-radius: 2px; }
+.bubble.me.first { border-top-right-radius: 2px; }
+.bubble p { display: inline; margin: 0; font-size: 13px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+.bubble span { float: right; margin: 7px 0 -3px 10px; color: #929ba6; font-size: 9px; line-height: 1; white-space: nowrap; }
+.bubble.me span { color: rgba(255,255,255,.6); }
+.date-divider { margin: 12px 0 6px; border-radius: 8px; padding: 4px 10px; background: rgba(255,255,255,.8); }
+
+/* Red unread counts. */
+.count-badge { display: inline-grid; min-width: 18px; height: 18px; place-items: center; border-radius: 9px; padding: 0 5px; color: #fff; background: #d93025; font-size: 10px; font-weight: 700; line-height: 1; }
+.notif-badge.count-badge { position: absolute; top: -5px; right: -5px; border: 2px solid var(--paper); height: 20px; min-width: 20px; }
+.side-label { display: flex; align-items: center; gap: 8px; }
+
+/* Inbox: people you are chatting with, newest first. */
+.conversation { grid-template-columns: 46px 1fr; text-decoration: none; }
+.conversation .contact-avatar { width: 46px; height: 46px; }
+.conversation > div { min-width: 0; }
+.conversation-top, .conversation-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.conversation-top b { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-top time { flex: none; color: var(--muted); font-size: 10px; }
+.conversation-bottom p { overflow: hidden; margin: 3px 0 0; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.conversation.has-unread time { color: #d93025; font-weight: 600; }
+.conversation.has-unread .conversation-bottom p { color: var(--ink); font-weight: 600; }
+.conversations { overflow-y: auto; }
+.chat-empty { display: grid; grid-template-rows: 1fr; place-items: center; color: var(--muted); text-align: center; background: #f7f4ee; }
+.chat-empty h3 { margin: 10px 0 4px; color: var(--ink); font-size: 20px; }
+
+/* The person you are chatting with, beside the chat. */
+.message-shell.has-chat { grid-template-columns: 320px 1fr 280px; }
+.contact-panel { display: flex; overflow-y: auto; flex-direction: column; align-items: center; border-left: 1px solid var(--line); padding: 34px 22px; background: #fff; text-align: center; }
+.contact-avatar-large { width: 96px; height: 96px; font-size: 34px; }
+.contact-panel h3 { margin: 14px 0 2px; font-size: 22px; }
+.contact-panel .muted { margin: 0 0 8px; font-size: 11px; }
+.contact-panel dl { width: 100%; margin: 18px 0 0; border-top: 1px solid var(--line); padding-top: 14px; text-align: left; }
+.contact-panel dt { margin-top: 10px; color: var(--muted); font-size: 9px; letter-spacing: .1em; text-transform: uppercase; }
+.contact-panel dd { margin: 3px 0 0; font-size: 12px; }
+.contact-panel .button { margin-top: 22px; }
+@media (max-width: 1200px) {
+  .message-shell.has-chat { grid-template-columns: 300px 1fr; }
+  .contact-panel { display: none; }
+}
+@media (max-width: 760px) {
+  .message-shell, .message-shell.has-chat { grid-template-columns: 1fr; }
+  .message-shell.has-chat .conversations { display: none; }
+  .message-shell:not(.has-chat) .chat { display: none; }
+}
