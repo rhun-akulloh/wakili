@@ -100,7 +100,7 @@ export default function Auth({ register = false }: { register?: boolean }) {
 
   return (
     <div className="auth-shell">
-      <Header dark />
+      <Header />
       <main className="auth-main">
         <div className="auth-heading">
           <span className="eyebrow">{register ? 'Join Wakili' : 'Sign in · Two steps'}</span>

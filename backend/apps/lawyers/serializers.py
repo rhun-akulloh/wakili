@@ -30,8 +30,29 @@ class LegalFieldSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "slug"]
 
 
+class LawyerPreviewSerializer(serializers.ModelSerializer):
+    """What signed-out visitors see in search: who the advocate is and where, nothing more.
+
+    The full profile (bio, office address, admission year, ratings, reviews) needs sign-in.
+    """
+
+    first_name = serializers.CharField(source="user.first_name", read_only=True)
+    last_name = serializers.CharField(source="user.last_name", read_only=True)
+    photo = serializers.ImageField(source="user.photo", read_only=True)
+    specialities = LegalFieldSerializer(many=True, read_only=True)
+    is_verified = serializers.BooleanField(read_only=True)
+    preview = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LawyerProfile
+        fields = ["id", "first_name", "last_name", "photo", "specialities", "county", "town", "is_verified", "preview"]
+
+    def get_preview(self, obj):
+        return True
+
+
 class LawyerPublicSerializer(serializers.ModelSerializer):
-    """Public lawyer profile, shown in search and on the profile page."""
+    """Full lawyer profile for signed-in users, shown in search and on the profile page."""
 
     user_id = serializers.IntegerField(source="user.id", read_only=True)
     first_name = serializers.CharField(source="user.first_name", read_only=True)

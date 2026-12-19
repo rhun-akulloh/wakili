@@ -5,12 +5,13 @@ import Icon from './Icon'
 import NotificationBell from './NotificationBell'
 import { Logo } from './ui'
 
-export default function Header({ dark = false }: { dark?: boolean }) {
+/** The public top bar. Always navy, so every public page looks the same. */
+export default function Header() {
   const [open, setOpen] = useState(false)
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
   return (
-    <header className={`site-header ${dark ? 'header-dark' : ''}`}>
+    <header className="site-header header-dark">
       <div className="header-inner">
         <Logo />
         <button className="mobile-menu" onClick={() => setOpen(!open)} aria-label="Toggle navigation">
@@ -18,7 +19,7 @@ export default function Header({ dark = false }: { dark?: boolean }) {
         </button>
         <nav className={open ? 'nav-open' : ''} onClick={() => setOpen(false)}>
           <NavLink to="/lawyers">Find a lawyer</NavLink>
-          {user ? <NavLink to="/how-it-works">How it works</NavLink> : <Link to="/#how">How it works</Link>}
+          {!user && <Link to="/#how">How it works</Link>}
           {user ? (
             <>
               <NavLink to="/dashboard">Dashboard</NavLink>
