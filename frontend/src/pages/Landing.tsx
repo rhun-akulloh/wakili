@@ -21,7 +21,7 @@ export default function Landing() {
   return (
     <>
       <div className="hero-wrap">
-        <Header dark />
+        <Header />
         <main className="hero">
           <div className="eyebrow">Verified advocates across Kenya</div>
           <h1>

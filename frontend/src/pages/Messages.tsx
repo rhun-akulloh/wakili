@@ -9,7 +9,8 @@ import NotificationBell from '../components/NotificationBell'
 import { formatDate, formatTime, fullName, STATUS_LABEL } from '../lib/format'
 import type { Case, Message, Page, User } from '../lib/types'
 import Icon from '../components/Icon'
-import { Alert, Avatar, Logo, Verified } from '../components/ui'
+import { Alert, Avatar, Verified } from '../components/ui'
+import { AppShell } from '../components/AppShell'
 
 export default function Messages() {
   const { id } = useParams()
@@ -36,34 +37,34 @@ export default function Messages() {
   const convos = (all?.results ?? []).filter((x) => x.status === 'accepted' || x.status === 'completed' || x.id === Number(id))
 
   return (
-    <div className="message-shell">
-      <aside className="conversations">
-        <Logo />
-        <Link className="back-dashboard" to="/dashboard">← Back to dashboard</Link>
-        <h2>Messages</h2>
-        {convos.length === 0 && <p className="no-convos">No conversations yet.</p>}
-        {convos.map((x) => {
-          const other = lawyer ? x.client : x.lawyer
-          return (
-            <Link key={x.id} to={`/messages/${x.id}`} className={`conversation ${x.id === Number(id) ? 'active' : ''}`}>
-              <Avatar person={other} />
-              <div>
-                <b>{fullName(other)}</b>
-                <p>{x.subject}</p>
-              </div>
-              {x.unread_messages > 0 && x.id !== Number(id) && <span title="Unread messages">{x.unread_messages}</span>}
-            </Link>
-          )
-        })}
-      </aside>
-      {error ? (
-        <main className="chat"><div className="loading">{error}</div></main>
-      ) : !c ? (
-        <main className="chat"><div className="loading">Loading…</div></main>
-      ) : (
-        <CaseChat key={c.id} c={c} user={user} onChange={setData} />
-      )}
-    </div>
+    <AppShell bare>
+      <div className="message-shell">
+        <aside className="conversations">
+          <h2>Messages</h2>
+          {convos.length === 0 && <p className="no-convos">No conversations yet.</p>}
+          {convos.map((x) => {
+            const other = lawyer ? x.client : x.lawyer
+            return (
+              <Link key={x.id} to={`/messages/${x.id}`} className={`conversation ${x.id === Number(id) ? 'active' : ''}`}>
+                <Avatar person={other} />
+                <div>
+                  <b>{fullName(other)}</b>
+                  <p>{x.subject}</p>
+                </div>
+                {x.unread_messages > 0 && x.id !== Number(id) && <span title="Unread messages">{x.unread_messages}</span>}
+              </Link>
+            )
+          })}
+        </aside>
+        {error ? (
+          <main className="chat"><div className="loading">{error}</div></main>
+        ) : !c ? (
+          <main className="chat"><div className="loading">Loading…</div></main>
+        ) : (
+          <CaseChat key={c.id} c={c} user={user} onChange={setData} />
+        )}
+      </div>
+    </AppShell>
   )
 }
 

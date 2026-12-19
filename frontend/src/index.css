@@ -205,10 +205,14 @@ textarea { min-height: 100px; resize: vertical; }
 .dashboard-sidebar { position: sticky; top: 0; display: flex; height: 100vh; flex-direction: column; padding: 32px 24px; color: #fff; background: var(--navy); }
 .side-role { margin: 38px 0 20px; color: #7f8b9b; font-size: 9px; letter-spacing: .15em; text-transform: uppercase; }
 .dashboard-sidebar nav { display: flex; flex-direction: column; gap: 4px; }
-.dashboard-sidebar nav button { display: grid; grid-template-columns: 22px 1fr 14px; gap: 10px; align-items: center; border: 0; padding: 13px; color: #b8c2ce; background: none; text-align: left; font-size: 11px; }
-.dashboard-sidebar nav button.active { color: #fff; background: rgba(255,255,255,.09); }
+.dashboard-sidebar nav a, .dashboard-sidebar nav button { display: grid; grid-template-columns: 22px 1fr 14px; gap: 10px; align-items: center; border: 0; padding: 13px; color: #b8c2ce; background: none; text-align: left; font-size: 11px; }
+.dashboard-sidebar nav a.active, .dashboard-sidebar nav button.active { color: #fff; background: rgba(255,255,255,.09); }
 .side-logout { margin-top: auto; border: 0; border-top: 1px solid rgba(255,255,255,.13); padding-top: 20px; color: #9ca7b4; background: none; text-align: left; font-size: 10px; }
 .dashboard-main { width: min(1050px, calc(100% - 64px)); margin-inline: auto; padding: 55px 0 90px; }
+.app-page { min-width: 0; background: var(--paper); }
+.app-page .inner, .app-page .section { width: min(1050px, calc(100% - 64px)); }
+.app-page .message-shell { height: 100vh; }
+.app-page .review-page { min-height: 100vh; border-left: 1px solid rgba(255,255,255,.1); }
 .dashboard-top { display: flex; align-items: center; justify-content: space-between; }
 .dashboard-top h1 { font-size: 42px; }
 .avatar-button { display: grid; width: 42px; height: 42px; place-items: center; border: 0; border-radius: 50%; color: var(--navy); background: var(--gold-light); font-family: 'Newsreader', serif; }
@@ -327,8 +331,9 @@ textarea { min-height: 100px; resize: vertical; }
   .auth-heading h1, .review-form-head h1 { font-size: 42px; }
   .dashboard-shell { grid-template-columns: 72px 1fr; }
   .dashboard-sidebar { padding: 25px 12px; }
-  .dashboard-sidebar .logo span:last-child, .side-role, .dashboard-sidebar nav button svg:last-child, .dashboard-sidebar nav button { font-size: 0; }
-  .dashboard-sidebar nav button { display: grid; grid-template-columns: 1fr; place-items: center; padding: 15px; }
+  .dashboard-sidebar .logo span:last-child, .side-role, .dashboard-sidebar nav a, .dashboard-sidebar nav button { font-size: 0; }
+  .dashboard-sidebar nav svg:last-child { display: none; }
+  .dashboard-sidebar nav a, .dashboard-sidebar nav button { display: grid; grid-template-columns: 1fr; place-items: center; padding: 15px; }
   .dashboard-main { width: calc(100% - 32px); }
   .matter-card { grid-template-columns: 42px 1fr; }
   .matter-actions { grid-column: 2; }
@@ -492,3 +497,10 @@ a { color: inherit; text-decoration: none; }
 /* Keep the composer on screen: only the message list scrolls. */
 .chat { min-height: 0; overflow: hidden; }
 .chat-body { min-height: 0; }
+
+/* Messages inside the app layout: a light conversation list next to the dark sidebar. */
+.app-page .conversations { border-right: 1px solid var(--line); color: var(--ink); background: var(--ivory); }
+.app-page .conversations h2 { margin-top: 26px; }
+.app-page .conversation { color: var(--ink); }
+.app-page .conversation.active { color: var(--ink); background: #ebe4d6; }
+.app-page .conversation p, .app-page .no-convos { color: var(--muted); }

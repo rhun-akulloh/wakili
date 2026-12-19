@@ -10,7 +10,6 @@ import Dashboard from './pages/Dashboard'
 import Messages from './pages/Messages'
 import ReviewForm from './pages/ReviewForm'
 import NotFound from './pages/NotFound'
-import HowItWorksPage from './pages/HowItWorksPage'
 
 export default function App() {
   const { pathname } = useLocation()
@@ -21,7 +20,6 @@ export default function App() {
   return (
     <Routes>
       <Route index element={<GuestOnly><Landing /></GuestOnly>} />
-      <Route path="how-it-works" element={<HowItWorksPage />} />
       <Route path="signin" element={<Auth key="signin" />} />
       <Route path="register" element={<Auth key="register" register />} />
       <Route path="lawyers" element={<Search />} />

@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth'
 import { useApi } from '../lib/hooks'
 import { formatDate, fullName } from '../lib/format'
 import type { Case, Lawyer, Page, Review } from '../lib/types'
-import Header from '../components/Header'
+import { PageLayout } from '../components/AppShell'
 import Icon from '../components/Icon'
 import { Alert, Photo, Rating, Verified } from '../components/ui'
 
@@ -14,9 +14,9 @@ export default function LawyerProfile() {
   const { data: lawyer, error, loading } = useApi<Lawyer>(`lawyers/${id}/`)
   const { data: reviews } = useApi<Page<Review>>(`lawyers/${id}/reviews/`)
 
-  if (loading) return <div className="page-shell"><Header /><div className="loading">Loading…</div></div>
+  if (loading) return <PageLayout><div className="loading">Loading…</div></PageLayout>
   if (error || !lawyer)
-    return <div className="page-shell"><Header /><div className="inner loading">{error ?? 'Advocate not found.'}</div></div>
+    return <PageLayout><div className="inner loading">{error ?? 'Advocate not found.'}</div></PageLayout>
 
   const name = fullName(lawyer)
   const areas = lawyer.specialities.map((s) => s.name)
@@ -26,8 +26,7 @@ export default function LawyerProfile() {
   const allAreas = [...lawyer.specialities, ...lawyer.practice_areas].filter((f, i, a) => a.findIndex((x) => x.id === f.id) === i)
 
   return (
-    <div className="page-shell">
-      <Header />
+    <PageLayout>
       <div className="profile-hero">
         <div className="inner profile-intro">
           <div className="profile-photo avatar-initials" style={{ fontSize: 60 }}>
@@ -115,7 +114,7 @@ export default function LawyerProfile() {
         </div>
         <RequestCard lawyer={lawyer} />
       </main>
-    </div>
+    </PageLayout>
   )
 }
 

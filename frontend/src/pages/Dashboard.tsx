@@ -1,14 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import NotificationBell from '../components/NotificationBell'
+import { AppShell } from '../components/AppShell'
 import { useReloadOnNotification } from '../lib/notifications'
 import { api, ApiError } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useApi, useCounties, useLegalFields } from '../lib/hooks'
 import { formatDate, fullName, STATUS_LABEL } from '../lib/format'
 import type { Case, OwnLawyerProfile, Page, User } from '../lib/types'
-import Icon, { type IconName } from '../components/Icon'
-import { Alert, Avatar, FieldError, Logo, Photo } from '../components/ui'
+import Icon from '../components/Icon'
+import { Alert, Avatar, FieldError, Photo } from '../components/ui'
 import LskNumberField, { YearSelect } from '../components/LskNumberField'
 
 type Tab = 'requests' | 'cases' | 'messages' | 'profile'
@@ -25,33 +26,30 @@ export default function Dashboard() {
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
 
   return (
-    <div className="dashboard-shell">
-      <Sidebar lawyer={lawyer} tab={tab} setTab={setTab} />
-      <main className="dashboard-main">
-        <div className="dashboard-top">
-          <div>
-            <span className="eyebrow gold">{lawyer ? 'Advocate portal' : 'Client account'}</span>
-            <h1>{greeting}, {user.first_name}.</h1>
-          </div>
-          <div className="dashboard-top-actions">
-            <NotificationBell />
-            <button className="avatar-initials" onClick={() => setTab('profile')} aria-label="Your profile">
-              <Photo person={user} />
-            </button>
-          </div>
+    <AppShell>
+      <div className="dashboard-top">
+        <div>
+          <span className="eyebrow gold">{lawyer ? 'Advocate portal' : 'Client account'}</span>
+          <h1>{greeting}, {user.first_name}.</h1>
         </div>
-        {lawyer && <VerificationBanner />}
-        {params.get('incomplete') && <Alert>Some of your sign-up details did not save. Please complete your profile below.</Alert>}
-        <Stats lawyer={lawyer} />
-        {tab === 'profile' ? (
-          <ProfileTab user={user} />
-        ) : tab === 'messages' ? (
-          <MessagesTab lawyer={lawyer} />
-        ) : (
-          <MattersTab lawyer={lawyer} cases={tab === 'cases'} />
-        )}
-      </main>
-    </div>
+        <div className="dashboard-top-actions">
+          <NotificationBell />
+          <button className="avatar-initials" onClick={() => setTab('profile')} aria-label="Your profile">
+            <Photo person={user} />
+          </button>
+        </div>
+      </div>
+      {lawyer && <VerificationBanner />}
+      {params.get('incomplete') && <Alert>Some of your sign-up details did not save. Please complete your profile below.</Alert>}
+      <Stats lawyer={lawyer} />
+      {tab === 'profile' ? (
+        <ProfileTab user={user} />
+      ) : tab === 'messages' ? (
+        <MessagesTab lawyer={lawyer} />
+      ) : (
+        <MattersTab lawyer={lawyer} cases={tab === 'cases'} />
+      )}
+    </AppShell>
   )
 }
 
@@ -121,37 +119,6 @@ function VerificationBanner() {
   if (p.verification_status === 'verified' && !justVerified) return null
   const { tone, text } = verificationMessage(p)
   return <Alert tone={tone}>{text}</Alert>
-}
-
-function Sidebar({ lawyer, tab, setTab }: { lawyer: boolean; tab: Tab; setTab: (t: Tab) => void }) {
-  const { signOut } = useAuth()
-  const navigate = useNavigate()
-  const items: [Tab, string, IconName][] = lawyer
-    ? [['requests', 'Requests', 'briefcase'], ['cases', 'Cases', 'calendar'], ['messages', 'Messages', 'message'], ['profile', 'Profile', 'user']]
-    : [['requests', 'Requests', 'briefcase'], ['messages', 'Messages', 'message'], ['profile', 'Profile', 'user']]
-  return (
-    <aside className="dashboard-sidebar">
-      <Logo />
-      <div className="side-role">{lawyer ? 'Advocate portal' : 'Client account'}</div>
-      <nav>
-        {items.map(([key, label, icon]) => (
-          <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>
-            <Icon name={icon} />
-            {label}
-            <Icon name="chevron" size={14} />
-          </button>
-        ))}
-        {!lawyer && (
-          <button onClick={() => navigate('/lawyers')}>
-            <Icon name="search" />
-            Find an advocate
-            <Icon name="chevron" size={14} />
-          </button>
-        )}
-      </nav>
-      <button className="side-logout" onClick={() => signOut().then(() => navigate('/'))}>Sign out</button>
-    </aside>
-  )
 }
 
 function Stats({ lawyer }: { lawyer: boolean }) {
