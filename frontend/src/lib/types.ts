@@ -95,6 +95,16 @@ export interface Case {
   client_rating: { average: number | null; count: number } | null
   my_review_submitted: boolean
   unread_messages: number
+  /** Public facts about the advocate on the case, for the panel beside the chat. */
+  lawyer_details: {
+    profile_id: number
+    is_verified: boolean
+    specialities: string[]
+    county: string
+    town: string
+    admission_year: number | null
+  } | null
+  last_message: { body: string; sender: number; created_at: string } | null
   created_at: string
   updated_at: string
   responded_at: string | null

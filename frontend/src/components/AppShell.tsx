@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
+import { useNotifications } from '../lib/notifications'
 import Header from './Header'
 import Icon, { type IconName } from './Icon'
-import { Logo } from './ui'
+import { CountBadge, Logo } from './ui'
 
-type Item = { to: string; label: string; icon: IconName; active: boolean }
+type Item = { to: string; label: string; icon: IconName; active: boolean; badge?: number }
 
 /** The left-hand menu every signed-in page shares. */
 function Sidebar() {
@@ -13,16 +14,20 @@ function Sidebar() {
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
   const lawyer = user?.role === 'lawyer'
+  // Conversations with unread messages: one unread message notification is kept per case.
+  const { items: notes } = useNotifications()
+  const unreadChats = new Set(notes.filter((n) => n.kind === 'message' && !n.read_at).map((n) => n.case)).size
   const tab = pathname === '/dashboard' ? new URLSearchParams(search).get('tab') || 'requests' : null
 
   const items: Item[] = [
     { to: '/dashboard', label: 'Requests', icon: 'briefcase', active: tab === 'requests' },
     ...(lawyer ? [{ to: '/dashboard?tab=cases', label: 'Cases', icon: 'calendar' as IconName, active: tab === 'cases' }] : []),
     {
-      to: '/dashboard?tab=messages',
+      to: '/messages',
       label: 'Messages',
       icon: 'message',
-      active: tab === 'messages' || pathname.startsWith('/messages'),
+      active: pathname.startsWith('/messages'),
+      badge: unreadChats,
     },
     { to: '/dashboard?tab=profile', label: 'Profile', icon: 'user', active: tab === 'profile' },
     { to: '/lawyers', label: 'Find an advocate', icon: 'search', active: pathname.startsWith('/lawyers') },
@@ -36,7 +41,10 @@ function Sidebar() {
         {items.map((item) => (
           <Link key={item.label} to={item.to} className={item.active ? 'active' : ''}>
             <Icon name={item.icon} />
-            {item.label}
+            <span className="side-label">
+              {item.label}
+              <CountBadge count={item.badge ?? 0} />
+            </span>
             <Icon name="chevron" size={14} />
           </Link>
         ))}

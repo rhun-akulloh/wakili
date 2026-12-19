@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { notificationLink, useNotifications } from '../lib/notifications'
 import type { Notification } from '../lib/types'
 import Icon from './Icon'
-import { Avatar } from './ui'
+import { Avatar, CountBadge } from './ui'
 
 function timeAgo(iso: string) {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000)
@@ -50,7 +50,7 @@ export default function NotificationBell({ dark = false }: { dark?: boolean }) {
         aria-expanded={open}
       >
         <Icon name="bell" size={20} />
-        {unread > 0 && <span className="notif-badge">{unread > 99 ? '99+' : unread}</span>}
+        <CountBadge count={unread} className="notif-badge" />
       </button>
       {open && (
         <div className="notif-panel" role="menu">

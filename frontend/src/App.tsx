@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import RequireAuth from './components/RequireAuth'
 import GuestOnly from './components/GuestOnly'
 import Landing from './pages/Landing'
@@ -25,7 +25,7 @@ export default function App() {
       <Route path="lawyers" element={<Search />} />
       <Route path="lawyers/:id" element={<LawyerProfile />} />
       <Route path="dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
-      <Route path="messages" element={<Navigate to="/dashboard?tab=messages" replace />} />
+      <Route path="messages" element={<RequireAuth><Messages /></RequireAuth>} />
       <Route path="messages/:id" element={<RequireAuth><Messages /></RequireAuth>} />
       <Route path="cases/:id/review" element={<RequireAuth><ReviewForm /></RequireAuth>} />
       <Route path="*" element={<NotFound />} />

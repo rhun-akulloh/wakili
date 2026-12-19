@@ -1,5 +1,6 @@
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.http import Http404
 from rest_framework import mixins, status
 from rest_framework.decorators import action
@@ -8,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
 
 from apps.accounts.permissions import IsClient
+from apps.messaging.models import Message
 from apps.notifications import service as notifications
 from apps.notifications.models import Notification
 
@@ -16,7 +18,11 @@ from .serializers import CaseRequestSerializer, DeclineSerializer, StatusNoteSer
 
 
 def cases_for(user):
-    return CaseRequest.objects.filter(Q(client=user) | Q(lawyer=user)).select_related("client", "lawyer")
+    return (
+        CaseRequest.objects.filter(Q(client=user) | Q(lawyer=user))
+        .select_related("client", "lawyer", "lawyer__lawyer_profile")
+        .prefetch_related("lawyer__lawyer_profile__specialities")
+    )
 
 
 def get_case_for_participant(user, pk):
@@ -45,9 +51,18 @@ class CaseRequestViewSet(mixins.ListModelMixin, GenericViewSet):
 
     def get_queryset(self):
         user = self.request.user
+        latest = Message.objects.filter(case=OuterRef("pk")).order_by("-id")
         qs = cases_for(user).annotate(
-            unread_messages=Count("messages", filter=Q(messages__read_at__isnull=True) & ~Q(messages__sender=user))
-        ).order_by("-created_at")
+            unread_messages=Count("messages", filter=Q(messages__read_at__isnull=True) & ~Q(messages__sender=user)),
+            last_message_body=Subquery(latest.values("body")[:1]),
+            last_message_sender=Subquery(latest.values("sender")[:1]),
+            last_message_at=Subquery(latest.values("created_at")[:1]),
+        )
+        # ?ordering=recent: the inbox, most recent conversation first.
+        if self.request.query_params.get("ordering") == "recent":
+            qs = qs.order_by(Coalesce("last_message_at", "updated_at").desc(), "-id")
+        else:
+            qs = qs.order_by("-created_at")
         role = self.request.query_params.get("role")
         if role == "client":
             qs = qs.filter(client=self.request.user)
