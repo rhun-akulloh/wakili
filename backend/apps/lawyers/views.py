@@ -5,7 +5,6 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.core.mail import send_mail
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -17,6 +16,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsLawyer
+from apps.core.email import send_email
 from apps.reviews.models import Review
 from apps.reviews.serializers import ReviewSerializer
 
@@ -86,14 +86,13 @@ def _notify_staff(profile):
     if not staff:
         return
     user = profile.user
-    send_mail(
+    send_email(
         f"Verification requested: {user.full_name}",
         (
             f"{user.full_name} ({user.email}) asked for their LSK details to be checked.\n\n"
             f"LSK number: {profile.lsk_number}\nYear admitted: {profile.admission_year}\n\n"
             "Check them on the LSK portal, then verify or reject the profile in the admin."
         ),
-        settings.DEFAULT_FROM_EMAIL,
         staff,
     )
 

@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import update_last_login
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -13,7 +14,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from apps.lawyers.lsk_check import start_check_for
 
 from .models import OTPChallenge
-from .otp import issue_challenge, resend_challenge
+from .otp import EmailNotSent, issue_challenge, resend_challenge
 from .serializers import (
     LoginSerializer,
     LogoutSerializer,
@@ -36,6 +37,13 @@ def challenge_response(challenge, http_status=status.HTTP_200_OK):
     )
 
 
+def email_failed_response():
+    return Response(
+        {"detail": "We could not send the verification email just now. Please try again in a few minutes."},
+        status=status.HTTP_503_SERVICE_UNAVAILABLE,
+    )
+
+
 class AuthThrottleMixin:
     throttle_scope = "auth"
 
@@ -54,8 +62,14 @@ class RegisterView(AuthThrottleMixin, APIView):
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = serializer.save()
-        challenge = issue_challenge(user, OTPChallenge.Purpose.REGISTER)
+        try:
+            # If the code cannot be emailed the new account is rolled back, so the person
+            # can simply sign up again instead of being told the email is taken.
+            with transaction.atomic():
+                user = serializer.save()
+                challenge = issue_challenge(user, OTPChallenge.Purpose.REGISTER)
+        except EmailNotSent:
+            return email_failed_response()
         return challenge_response(challenge, status.HTTP_201_CREATED)
 
 
@@ -75,7 +89,10 @@ class LoginView(AuthThrottleMixin, APIView):
         )
         if user is None:
             return Response({"detail": "Incorrect email or password."}, status=status.HTTP_400_BAD_REQUEST)
-        challenge = issue_challenge(user, OTPChallenge.Purpose.LOGIN)
+        try:
+            challenge = issue_challenge(user, OTPChallenge.Purpose.LOGIN)
+        except EmailNotSent:
+            return email_failed_response()
         return challenge_response(challenge)
 
 
@@ -152,7 +169,10 @@ class OTPResendView(AuthThrottleMixin, APIView):
                 {"detail": "Please wait before requesting another code.", "retry_after": int(wait) + 1},
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
             )
-        resend_challenge(challenge)
+        try:
+            resend_challenge(challenge)
+        except EmailNotSent:
+            return email_failed_response()
         return challenge_response(challenge)
 
 

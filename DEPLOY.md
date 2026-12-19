@@ -96,7 +96,7 @@ The build installs a headless Chromium so the LSK register check can run on the 
 | --- | --- |
 | The website says it can't reach the server, or the browser console shows a CORS error | `CORS_ALLOWED_ORIGINS` on wakili-api must match the website's address exactly: `https`, no trailing slash. |
 | Pages other than the home page show "Not Found" after a refresh | The website needs the rewrite rule from `render.yaml` (`/*` to `/index.html`). See **wakili** › **Redirects/Rewrites**. |
-| No sign-in code arrives | Check the wakili-api **Logs** for an SMTP error and the `EMAIL_*` values. With Brevo, the "from" address must be a verified sender. |
+| No sign-in code arrives, or signup says "We could not send the verification email" | Check the wakili-api **Logs** for the SMTP error (search for `Could not send email`). To test email on its own, open **wakili-api** › **Shell** and run `python manage.py sendtestemail you@example.com`: it prints the exact error. With Brevo, `EMAIL_HOST_USER` is the SMTP login shown on Brevo's *SMTP & API* page (it looks like `123abc@smtp-brevo.com`, not your own email), `EMAIL_HOST_PASSWORD` is an SMTP key (not an API key), and the "from" address must be a verified sender. Render's free plan blocks email ports, so the API must be on a paid plan. |
 | The website still calls the old API address | Change `VITE_API_URL`, then **Clear build cache & deploy** the website. |
 | Admin page has no styling | The build runs `collectstatic`. Check the build log for errors in that step. |
 

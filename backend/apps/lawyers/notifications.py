@@ -1,5 +1,4 @@
-from django.conf import settings
-from django.core.mail import send_mail
+from apps.core.email import send_email
 
 from .models import LawyerProfile
 
@@ -16,4 +15,4 @@ def notify_verification_result(profile):
         if profile.verification_note:
             body += f"\n\nReason: {profile.verification_note}"
         body += "\n\nPlease update your details in the app and we will check again."
-    send_mail(subject, f"Hello {user.first_name},\n\n{body}\n", settings.DEFAULT_FROM_EMAIL, [user.email])
+    send_email(subject, f"Hello {user.first_name},\n\n{body}\n", [user.email])

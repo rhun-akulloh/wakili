@@ -9,7 +9,18 @@ from apps.lawyers.serializers import clean_lsk_number
 from .models import User
 
 
+def is_unfinished_signup(user):
+    """An account whose owner never entered the emailed code and never signed in.
+
+    Nobody could have used such an account, so signing up again with the same email
+    replaces it. This lets people retry when the first code email never arrived.
+    """
+    return not user.email_verified and user.last_login is None and not user.is_staff and not user.is_superuser
+
+
 class RegisterSerializer(serializers.ModelSerializer):
+    # Uniqueness is checked in validate_email, which lets an unfinished signup be replaced.
+    email = serializers.EmailField(max_length=254)
     password = serializers.CharField(write_only=True, style={"input_type": "password"})
     role = serializers.ChoiceField(choices=[User.Role.CLIENT, User.Role.LAWYER])
     # Lawyers may send their bar details now or later from their profile. Either way they stay
@@ -31,7 +42,8 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def validate_email(self, value):
         value = value.strip().lower()
-        if User.objects.filter(email__iexact=value).exists():
+        existing = User.objects.filter(email__iexact=value).first()
+        if existing is not None and not is_unfinished_signup(existing):
             raise serializers.ValidationError("An account with this email already exists. Please log in.")
         return value
 
@@ -46,6 +58,10 @@ class RegisterSerializer(serializers.ModelSerializer):
             "lsk_number": validated_data.pop("lsk_number", ""),
             "admission_year": validated_data.pop("admission_year", None),
         }
+        # A signup that never got past the email code is replaced by the new one.
+        stale = User.objects.filter(email__iexact=validated_data["email"]).first()
+        if stale is not None and is_unfinished_signup(stale):
+            stale.delete()
         user = User.objects.create_user(**validated_data)
         if user.is_lawyer:
             LawyerProfile.objects.create(user=user, **bar)
