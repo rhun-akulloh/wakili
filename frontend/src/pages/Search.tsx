@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router-dom'
 import { useApi, useCounties, useLegalFields } from '../lib/hooks'
-import type { Lawyer, Page } from '../lib/types'
+import type { LawyerListing, Page } from '../lib/types'
 import { PageLayout } from '../components/AppShell'
 import SearchBar from '../components/SearchBar'
 import { ResultCard } from '../components/LawyerCards'
@@ -9,7 +9,7 @@ export default function Search() {
   const [params, setParams] = useSearchParams()
   const fields = useLegalFields()
   const counties = useCounties()
-  const { data, loading, error } = useApi<Page<Lawyer>>(`lawyers/?${params}`)
+  const { data, loading, error } = useApi<Page<LawyerListing>>(`lawyers/?${params}`)
   const page = Number(params.get('page') || 1)
 
   function update(key: string, value: string) {

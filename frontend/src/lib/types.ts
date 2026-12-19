@@ -20,6 +20,24 @@ export interface LegalField {
   slug: string
 }
 
+/** What signed-out visitors get: name, photo, specialities and place only. */
+export interface LawyerPreview {
+  id: number
+  first_name: string
+  last_name: string
+  photo: string | null
+  specialities: LegalField[]
+  county: string
+  town: string
+  is_verified: boolean
+  preview: true
+}
+
+/** A search result or profile: the full profile when signed in, otherwise a preview. */
+export type LawyerListing = Lawyer | LawyerPreview
+
+export const isPreview = (l: LawyerListing): l is LawyerPreview => 'preview' in l && l.preview === true
+
 export interface Lawyer {
   id: number
   user_id: number

@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useApi } from '../lib/hooks'
 import type { IconName } from '../components/Icon'
-import type { Lawyer, Page } from '../lib/types'
+import type { LawyerListing, Page } from '../lib/types'
 import Header from '../components/Header'
 import Footer from '../components/Footer'
 import SearchBar from '../components/SearchBar'
@@ -12,7 +12,7 @@ import HowItWorks from '../components/HowItWorks'
 
 export default function Landing() {
   const { hash } = useLocation()
-  const { data: featured } = useApi<Page<Lawyer>>('lawyers/?ordering=-average_rating')
+  const { data: featured } = useApi<Page<LawyerListing>>('lawyers/?ordering=-average_rating')
 
   useEffect(() => {
     if (hash === '#how') setTimeout(() => document.getElementById('how')?.scrollIntoView({ behavior: 'smooth' }), 20)

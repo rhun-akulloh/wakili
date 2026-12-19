@@ -11,7 +11,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from rest_framework import filters, generics, status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -26,11 +26,25 @@ from .lsk_check import lookup_number, queue_check
 from .lsk_register import LookupFailed
 from .models import LawyerProfile, LegalField
 from .queries import annotated_lawyers, verified_lawyers
-from .serializers import LawyerOwnProfileSerializer, LawyerPublicSerializer, LegalFieldSerializer
+from .serializers import (
+    LawyerOwnProfileSerializer,
+    LawyerPreviewSerializer,
+    LawyerPublicSerializer,
+    LegalFieldSerializer,
+)
 from .validators import ADMISSION_RE, normalize_lsk_number
 
 
-class LawyerListView(generics.ListAPIView):
+class PreviewForVisitorsMixin:
+    """Signed-out visitors get a short preview of each advocate; signed-in users get the full profile."""
+
+    def get_serializer_class(self):
+        if self.request.user.is_authenticated:
+            return LawyerPublicSerializer
+        return LawyerPreviewSerializer
+
+
+class LawyerListView(PreviewForVisitorsMixin, generics.ListAPIView):
     """Search verified lawyers. Filters: speciality, practice_area, county, town, location, pro_bono, q."""
 
     serializer_class = LawyerPublicSerializer
@@ -44,7 +58,7 @@ class LawyerListView(generics.ListAPIView):
         return verified_lawyers()
 
 
-class LawyerDetailView(generics.RetrieveAPIView):
+class LawyerDetailView(PreviewForVisitorsMixin, generics.RetrieveAPIView):
     serializer_class = LawyerPublicSerializer
     permission_classes = [AllowAny]
 
@@ -54,7 +68,7 @@ class LawyerDetailView(generics.RetrieveAPIView):
 
 class LawyerReviewListView(generics.ListAPIView):
     serializer_class = ReviewSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         profile = generics.get_object_or_404(verified_lawyers(), pk=self.kwargs["pk"])

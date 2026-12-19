@@ -4,19 +4,22 @@ import { api, ApiError } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useApi } from '../lib/hooks'
 import { formatDate, fullName } from '../lib/format'
-import type { Case, Lawyer, Page, Review } from '../lib/types'
+import { isPreview, type Case, type Lawyer, type LawyerListing, type LawyerPreview, type Page, type Review } from '../lib/types'
 import { PageLayout } from '../components/AppShell'
 import Icon from '../components/Icon'
 import { Alert, Photo, Rating, Verified } from '../components/ui'
 
 export default function LawyerProfile() {
   const { id } = useParams()
-  const { data: lawyer, error, loading } = useApi<Lawyer>(`lawyers/${id}/`)
-  const { data: reviews } = useApi<Page<Review>>(`lawyers/${id}/reviews/`)
+  const { user, loading: authLoading } = useAuth()
+  const { data: listing, error, loading } = useApi<LawyerListing>(authLoading ? null : `lawyers/${id}/`)
+  const { data: reviews } = useApi<Page<Review>>(user ? `lawyers/${id}/reviews/` : null)
 
-  if (loading) return <PageLayout><div className="loading">Loading…</div></PageLayout>
-  if (error || !lawyer)
+  if (authLoading || loading) return <PageLayout><div className="loading">Loading…</div></PageLayout>
+  if (error || !listing)
     return <PageLayout><div className="inner loading">{error ?? 'Advocate not found.'}</div></PageLayout>
+  if (isPreview(listing)) return <ProfilePreview lawyer={listing} />
+  const lawyer: Lawyer = listing
 
   const name = fullName(lawyer)
   const areas = lawyer.specialities.map((s) => s.name)
@@ -113,6 +116,55 @@ export default function LawyerProfile() {
           </section>
         </div>
         <RequestCard lawyer={lawyer} />
+      </main>
+    </PageLayout>
+  )
+}
+
+/** Signed-out visitors: who the advocate is and where, and a prompt to sign in for the rest. */
+function ProfilePreview({ lawyer }: { lawyer: LawyerPreview }) {
+  const name = fullName(lawyer)
+  const from = `/lawyers/${lawyer.id}`
+  const place = [lawyer.town, lawyer.county].filter(Boolean).join(', ') || 'Kenya'
+  return (
+    <PageLayout>
+      <div className="profile-hero">
+        <div className="inner profile-intro">
+          <div className="profile-photo avatar-initials" style={{ fontSize: 60 }}>
+            <Photo person={lawyer} alt={name} />
+          </div>
+          <div className="profile-summary">
+            <div className="eyebrow gold">Advocate of the High Court of Kenya</div>
+            <div className="profile-name">
+              <h1>{name}</h1>
+              {lawyer.is_verified && <Verified />}
+            </div>
+            <p className="profile-lead">
+              {[lawyer.specialities.slice(0, 2).map((s) => s.name).join(' and ') || 'Advocate', place].join(' · ')}
+            </p>
+          </div>
+        </div>
+      </div>
+      <main className="inner profile-layout">
+        <div className="profile-main">
+          <section>
+            <h2>Specialities</h2>
+            <div className="tags large">
+              {lawyer.specialities.length ? lawyer.specialities.map((a) => <span key={a.id}>{a.name}</span>) : <span>General practice</span>}
+            </div>
+          </section>
+        </div>
+        <aside className="request-card">
+          <span className="eyebrow gold">Private request</span>
+          <h2>Sign in to request {lawyer.first_name}</h2>
+          <p>Sign in to see {lawyer.first_name}’s full profile, reviews and office details, and to send a private request.</p>
+          <Link className="button button-navy full" to="/signin" state={{ from }}>Sign in to request</Link>
+          <Link className="button button-outline full" to="/register" state={{ from }} style={{ marginTop: 10 }}>Create an account</Link>
+          <div className="practising">
+            <Icon name="shield" size={16} />
+            <span>Checked against the Law Society of Kenya register</span>
+          </div>
+        </aside>
       </main>
     </PageLayout>
   )

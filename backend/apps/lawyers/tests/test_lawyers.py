@@ -46,12 +46,39 @@ class LawyerSearchTests(TestCase):
         done = CaseRequest.objects.create(client=client, lawyer=self.family_nbi.user, subject="b", description="d", status="completed")
         CaseRequest.objects.create(client=client, lawyer=self.family_nbi.user, subject="c", description="d", status="pending")
         Review.objects.create(case=done, reviewer=client, reviewee=self.family_nbi.user, rating=4)
-        data = self.api.get(reverse("lawyer-detail", args=[self.family_nbi.id])).data
+        viewer = auth_client(client)
+        data = viewer.get(reverse("lawyer-detail", args=[self.family_nbi.id])).data
         self.assertEqual(data["active_cases_count"], 1)
         self.assertEqual(data["average_rating"], 4.0)
         self.assertEqual(data["review_count"], 1)
-        reviews = self.api.get(reverse("lawyer-reviews", args=[self.family_nbi.id])).data["results"]
+        reviews = viewer.get(reverse("lawyer-reviews", args=[self.family_nbi.id])).data["results"]
         self.assertEqual(len(reviews), 1)
+
+    def test_visitors_only_get_a_preview(self):
+        preview = {"id", "first_name", "last_name", "photo", "specialities", "county", "town", "is_verified", "preview"}
+        listed = self.api.get(reverse("lawyer-list")).data["results"]
+        self.assertTrue(listed)
+        for item in listed:
+            self.assertEqual(set(item), preview)
+        detail = self.api.get(reverse("lawyer-detail", args=[self.family_nbi.id])).data
+        self.assertEqual(set(detail), preview)
+        self.assertTrue(detail["is_verified"])
+        for hidden in ("bio", "office_address", "admission_year", "average_rating", "active_cases_count", "user_id"):
+            self.assertNotIn(hidden, detail)
+
+    def test_signed_in_users_get_the_full_profile(self):
+        viewer = auth_client(make_client_user())
+        detail = viewer.get(reverse("lawyer-detail", args=[self.family_nbi.id])).data
+        for shown in ("bio", "office_address", "admission_year", "average_rating"):
+            self.assertIn(shown, detail)
+        self.assertNotIn("preview", detail)
+
+    def test_reviews_need_sign_in(self):
+        self.assertEqual(self.api.get(reverse("lawyer-reviews", args=[self.family_nbi.id])).status_code, 401)
+
+    def test_visitors_cannot_send_requests(self):
+        res = self.api.post(reverse("case-list"), {"lawyer_profile_id": self.family_nbi.id, "subject": "a", "description": "d"}, format="json")
+        self.assertIn(res.status_code, (401, 403))
 
 
 class MyLawyerProfileTests(TestCase):
